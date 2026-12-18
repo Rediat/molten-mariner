@@ -1,6 +1,6 @@
-import React, { useState, useRef, useCallback } from 'react';
+import React, { useState, useRef, useCallback, useMemo } from 'react';
 import { useInputFocus } from '../../hooks/useInputFocus';
-import { calculateLoan, getAmortizationSchedule, calculateEAR } from '../../utils/financial-utils';
+import { calculateLoan, calculateRegularPeriodicPayment, getAmortizationSchedule, calculateEAR } from '../../utils/financial-utils';
 import { useHistory } from '../../context/HistoryContext';
 import { List, X, FileText, FileSpreadsheet, Info, HelpCircle, Trash2, Settings, History, DollarSign, Download, Copy } from 'lucide-react';
 import FormattedNumberInput from '../../components/FormattedNumberInput';
@@ -34,6 +34,7 @@ const INPUT_FIELDS = [
 const LoanCalculator = ({ toggleHelp, toggleSettings }) => {
     const { addToHistory } = useHistory();
     const [useDates, setUseDates] = useState(true);
+    const [extraMode, setExtraMode] = useState('extra'); // 'extra' | 'total'
     const [values, setValues] = useState(() => {
         const initialStart = '2018-07-01';
         const initialYears = 15;
@@ -60,6 +61,7 @@ const LoanCalculator = ({ toggleHelp, toggleSettings }) => {
             years: initialYears,
             frequency: 12,
             paymentsMade: 0,
+            extraPaymentInput: 0,
             startDate: initialStart,
             futureDate: target.toISOString().split('T')[0]
         };
@@ -74,12 +76,14 @@ const LoanCalculator = ({ toggleHelp, toggleSettings }) => {
     const rateRef = useRef(null);
     const yearsRef = useRef(null);
     const paymentsMadeRef = useRef(null);
+    const extraPaymentRef = useRef(null);
 
     const inputRefs = {
         amount: amountRef,
         rate: rateRef,
         years: yearsRef,
-        paymentsMade: paymentsMadeRef
+        paymentsMade: paymentsMadeRef,
+        extraPaymentInput: extraPaymentRef
     };
 
     const clearResults = useCallback(() => {
@@ -90,12 +94,58 @@ const LoanCalculator = ({ toggleHelp, toggleSettings }) => {
     const focusRate = useInputFocus((val) => setValues(prev => ({ ...prev, rate: val })), rateRef, clearResults);
     const focusYears = useInputFocus((val) => setValues(prev => ({ ...prev, years: val })), yearsRef, clearResults);
     const focusPaymentsMade = useInputFocus((val) => setValues(prev => ({ ...prev, paymentsMade: val })), paymentsMadeRef, clearResults);
+    const focusExtraPayment = useInputFocus((val) => setValues(prev => ({ ...prev, extraPaymentInput: val })), extraPaymentRef, clearResults);
 
     const focusHandlers = {
         amount: focusAmount,
         rate: focusRate,
         years: focusYears,
-        paymentsMade: focusPaymentsMade
+        paymentsMade: focusPaymentsMade,
+        extraPaymentInput: focusExtraPayment
+    };
+
+    const baseRegularPayment = useMemo(
+        () => calculateRegularPeriodicPayment(values.amount || 0, values.rate || 0, values.years || 0, values.frequency || 12),
+        [values.amount, values.rate, values.years, values.frequency]
+    );
+
+    const rawExtraInput = Math.max(0, values.extraPaymentInput || 0);
+    const isTotalBelowRegular = extraMode === 'total' && rawExtraInput > 0 && baseRegularPayment > 0 && rawExtraInput < baseRegularPayment;
+    const resolvedExtraPayment = extraMode === 'extra'
+        ? rawExtraInput
+        : (rawExtraInput > baseRegularPayment && baseRegularPayment > 0 ? rawExtraInput - baseRegularPayment : 0);
+
+    const handleExtraModeChange = (nextMode) => {
+        if (nextMode === extraMode) return;
+        setValues(prev => {
+            const currentVal = Math.max(0, prev.extraPaymentInput || 0);
+            let nextVal = 0;
+            if (nextMode === 'total') {
+                nextVal = currentVal > 0 && baseRegularPayment > 0
+                    ? Number((baseRegularPayment + currentVal).toFixed(2))
+                    : 0;
+            } else {
+                nextVal = currentVal > baseRegularPayment && baseRegularPayment > 0
+                    ? Number((currentVal - baseRegularPayment).toFixed(2))
+                    : 0;
+            }
+            return { ...prev, extraPaymentInput: nextVal };
+        });
+        setExtraMode(nextMode);
+        setResult(null);
+    };
+
+    const formatTimeSaved = (periodsSaved, freq) => {
+        if (!periodsSaved || periodsSaved <= 0) return '';
+        if (freq === 12) {
+            const yrs = Math.floor(periodsSaved / 12);
+            const mos = periodsSaved % 12;
+            if (yrs > 0 && mos > 0) return `${yrs}y ${mos}m saved`;
+            if (yrs > 0) return `${yrs}y saved`;
+            return `${mos}m saved`;
+        }
+        if (freq === 1) return `${periodsSaved}y saved`;
+        return `${periodsSaved} periods saved`;
     };
 
     const calculatePeriodsBetween = (d1, d2, freq) => {
@@ -125,9 +175,36 @@ const LoanCalculator = ({ toggleHelp, toggleSettings }) => {
             ? Math.max(0, Math.min(calculatePeriodsBetween(values.startDate, values.futureDate, freq), termPeriods))
             : pmtMadeState;
 
-        const res = calculateLoan(amt, rate, yrs, pmtMade, freq);
-        setResult({ ...res, calculatedPayments: pmtMade });
-        addToHistory('LOAN', { ...values, useDates, calculatedPayments: pmtMade }, res);
+        const res = calculateLoan(amt, rate, yrs, pmtMade, freq, resolvedExtraPayment);
+        setResult({ ...res, calculatedPayments: pmtMade, extraMode });
+
+        const { extraPaymentInput: _extraInput, ...restValues } = values;
+        const historyInputs = {
+            ...restValues,
+            useDates,
+            calculatedPayments: pmtMade,
+            ...(resolvedExtraPayment > 0 ? { extraPayment: resolvedExtraPayment } : {}),
+            ...(extraMode === 'total' && rawExtraInput > 0 ? { targetPayment: rawExtraInput } : {})
+        };
+        const historyResult = resolvedExtraPayment > 0
+            ? {
+                monthlyPayment: res.monthlyPayment,
+                extraPayment: res.extraPayment,
+                totalPeriodicPayment: res.totalPeriodicPayment,
+                totalInterest: res.totalInterest,
+                interestSaved: res.interestSaved,
+                totalPayment: res.totalPayment,
+                outstandingBalance: res.outstandingBalance,
+                payoffPeriods: res.payoffPeriods
+            }
+            : {
+                monthlyPayment: res.monthlyPayment,
+                totalPayment: res.totalPayment,
+                totalInterest: res.totalInterest,
+                outstandingBalance: res.outstandingBalance
+            };
+
+        addToHistory('LOAN', historyInputs, historyResult);
     };
 
     const handleChange = (field, val) => {
@@ -173,7 +250,10 @@ const LoanCalculator = ({ toggleHelp, toggleSettings }) => {
         setResult(null);
     };
 
-    const schedule = result ? getAmortizationSchedule(values.amount, values.rate, values.years, values.frequency, values.startDate) : [];
+    const schedule = result
+        ? getAmortizationSchedule(values.amount, values.rate, values.years, values.frequency, values.startDate, result.extraPayment || 0)
+        : [];
+    const hasExtraPayment = (result?.extraPayment || 0) > 0;
     const usedPayments = result?.calculatedPayments ?? values.paymentsMade;
 
     const interestPaidToDate = schedule
@@ -203,15 +283,26 @@ const LoanCalculator = ({ toggleHelp, toggleSettings }) => {
             ['Nominal Rate', `${(values.rate || 0).toFixed(2)}%`],
             ['Effective Rate (EAR)', `${ear.toFixed(2)}%`],
             ['Term', `${values.years || 0} Years`],
-            ['Periodic Payment', (result.monthlyPayment || 0).toFixed(2)],
+            ['Regular Periodic Payment', (result.monthlyPayment || 0).toFixed(2)],
+            ...(hasExtraPayment ? [
+                ['Extra Periodic Payment', (result.extraPayment || 0).toFixed(2)],
+                ['Total Periodic Payment', (result.totalPeriodicPayment || 0).toFixed(2)],
+                ['Payoff Periods', `${result.payoffPeriods} of ${result.originalPeriods} (${result.periodsSaved} saved)`],
+                ['Interest Saved', (result.interestSaved || 0).toFixed(2)],
+            ] : []),
             ['Total Interest', (result.totalInterest || 0).toFixed(2)],
             ['Total Cost', (result.totalPayment || 0).toFixed(2)],
             [],
             ['Amortization Schedule'],
-            ['Date', 'Period', 'Interest', 'Principal', 'Balance']
+            hasExtraPayment
+                ? ['Date', 'Period', 'Interest', 'Principal', 'Extra', 'Balance']
+                : ['Date', 'Period', 'Interest', 'Principal', 'Balance']
         ];
 
-        const rows = schedule.map(r => [r.date || '', r.month, r.interest.toFixed(2), r.principal.toFixed(2), r.balance.toFixed(2)]);
+        const rows = schedule.map(r => hasExtraPayment
+            ? [r.date || '', r.month, r.interest.toFixed(2), r.regularPrincipal.toFixed(2), r.extraPrincipal.toFixed(2), r.balance.toFixed(2)]
+            : [r.date || '', r.month, r.interest.toFixed(2), r.principal.toFixed(2), r.balance.toFixed(2)]
+        );
         const csvContent = [...metadata.map(m => m.join(',')), ...rows.map(r => r.join(','))].join('\n');
         const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
         const timestamp = new Date().toISOString().replace(/[-:]/g, '').replace('T', '_').slice(0, 15);
@@ -264,26 +355,52 @@ const LoanCalculator = ({ toggleHelp, toggleSettings }) => {
 
         const summaryLines = [
             `Amount: $${formatNum(values.amount)} | Rate: ${rateStr}% | EAR: ${earStr}% | Outstanding [${periodStr}]: $${formatNum(result.outstandingBalance)}`,
-            `Payment: $${formatNum(result.monthlyPayment)} | Term: ${values.years || 0} Years | Total Interest: $${formatNum(result.totalInterest)} | Total Cost: $${formatNum(result.totalPayment)}`
+            `Payment: $${formatNum(result.monthlyPayment)} | Term: ${values.years || 0} Years | Total Interest: $${formatNum(result.totalInterest)} | Total Cost: $${formatNum(result.totalPayment)}`,
+            ...(hasExtraPayment
+                ? [`Extra: $${formatNum(result.extraPayment)} | Total Pmt: $${formatNum(result.totalPeriodicPayment)} | Saved: $${formatNum(result.interestSaved)} (${result.periodsSaved} periods)`]
+                : [])
         ];
 
         const doc = createStandardPDF("Amortization Schedule", summaryLines);
 
         autoTable(doc, {
             ...STANDARD_TABLE_STYLES,
-            startY: 44,
-            head: [["Date", "Period", "Interest", "Principal", "Balance"]],
-            body: schedule.map(r => [r.date || '-', r.month,
-            `$${r.interest.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-            `$${r.principal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-            `$${r.balance.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`]),
-            columnStyles: {
-                0: { halign: 'right' },
-                1: { halign: 'right' },
-                2: { halign: 'right' },
-                3: { halign: 'right' },
-                4: { halign: 'right' },
-            },
+            startY: hasExtraPayment ? 51 : 44,
+            head: [hasExtraPayment
+                ? ["Date", "Period", "Interest", "Principal", "Extra", "Balance"]
+                : ["Date", "Period", "Interest", "Principal", "Balance"]],
+            body: schedule.map(r => hasExtraPayment
+                ? [
+                    r.date || '-',
+                    r.month,
+                    `$${formatNum(r.interest)}`,
+                    `$${formatNum(r.regularPrincipal)}`,
+                    `$${formatNum(r.extraPrincipal)}`,
+                    `$${formatNum(r.balance)}`
+                ]
+                : [
+                    r.date || '-',
+                    r.month,
+                    `$${formatNum(r.interest)}`,
+                    `$${formatNum(r.principal)}`,
+                    `$${formatNum(r.balance)}`
+                ]),
+            columnStyles: hasExtraPayment
+                ? {
+                    0: { halign: 'right' },
+                    1: { halign: 'right' },
+                    2: { halign: 'right' },
+                    3: { halign: 'right' },
+                    4: { halign: 'right' },
+                    5: { halign: 'right' },
+                }
+                : {
+                    0: { halign: 'right' },
+                    1: { halign: 'right' },
+                    2: { halign: 'right' },
+                    3: { halign: 'right' },
+                    4: { halign: 'right' },
+                },
         });
 
         addStandardFooter(doc);
@@ -305,22 +422,28 @@ const LoanCalculator = ({ toggleHelp, toggleSettings }) => {
             ["Effective Rate (EAR)", `${ear.toFixed(2)}%`],
             ["Loan Term", values.years || 0],
             ["Frequency", values.frequency || 12],
-            ["Periodic Payment", result.monthlyPayment || 0],
+            ["Regular Periodic Payment", result.monthlyPayment || 0],
+            ...(hasExtraPayment ? [
+                ["Extra Periodic Payment", result.extraPayment || 0],
+                ["Total Periodic Payment", result.totalPeriodicPayment || 0],
+                ["Payoff Periods", result.payoffPeriods || 0],
+                ["Periods Saved", result.periodsSaved || 0],
+                ["Interest Saved", result.interestSaved || 0],
+            ] : []),
             ["Total Interest", result.totalInterest || 0],
             ["Total Cost", result.totalPayment || 0],
             [],
             ["Amortization Schedule"],
-            ["Date", "Period", "Interest", "Principal", "Balance"]
+            hasExtraPayment
+                ? ["Date", "Period", "Interest", "Principal", "Extra", "Balance"]
+                : ["Date", "Period", "Interest", "Principal", "Balance"]
         ];
 
         schedule.forEach(r => {
-            data.push([
-                r.date || '-',
-                r.month,
-                r.interest,
-                r.principal,
-                r.balance
-            ]);
+            data.push(hasExtraPayment
+                ? [r.date || '-', r.month, r.interest, r.regularPrincipal, r.extraPrincipal, r.balance]
+                : [r.date || '-', r.month, r.interest, r.principal, r.balance]
+            );
         });
 
         const worksheet = XLSX.utils.aoa_to_sheet(data);
@@ -337,10 +460,10 @@ const LoanCalculator = ({ toggleHelp, toggleSettings }) => {
 
     return (
         <div className="flex flex-col h-full relative">
-            <div className="flex justify-between items-center mb-2">
+            <div className="flex justify-between items-start mb-2">
                 <div className="flex items-center gap-2 min-w-0">
                     <DollarSign className="w-5 h-5 text-primary-500 shrink-0" />
-                    <div className="min-w-0">
+                    <div className="min-w-0 text-left">
                         <h1 className="text-lg font-bold bg-gradient-to-r from-white to-neutral-400 bg-clip-text text-transparent leading-tight">
                             Loan Calculator
                         </h1>
@@ -349,19 +472,30 @@ const LoanCalculator = ({ toggleHelp, toggleSettings }) => {
                         </p>
                     </div>
                 </div>
-                <div className="flex flex-col items-end gap-2">
+                <div className="flex flex-col items-end gap-1.5">
                     <div className="flex items-center gap-1.5">
                         <button
                             onClick={() => setShowExplanation(!showExplanation)}
-                            className={`flex items-center justify-center p-1 rounded-full transition-all ${showExplanation ? 'bg-primary-600/20 text-primary-400 ring-1 ring-primary-500/50' : 'bg-neutral-800 text-neutral-500 hover:bg-neutral-700'}`}
+                            className={`w-5 h-5 flex items-center justify-center rounded-full transition-all ${showExplanation ? 'bg-primary-600/20 text-primary-400 ring-1 ring-primary-500/50' : 'bg-neutral-800 text-neutral-500 hover:bg-neutral-700'}`}
                             title="Show Info"
                         >
                             <Info className="w-3 h-3" />
                         </button>
-                        <select value={values.frequency} onChange={(e) => handleChange('frequency', e.target.value)} className="bg-neutral-800 border border-neutral-700 rounded-lg px-2 py-0.5 text-[10px] font-bold text-neutral-300 focus:outline-none">
-                            {FREQUENCIES.map(f => <option key={f.value} value={f.value}>{f.label}</option>)}
-                        </select>
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setUseDates(d => !d);
+                                setResult(null);
+                            }}
+                            className={`flex items-center gap-1 border rounded-full px-2.5 py-0.5 text-[10px] font-bold transition-all ${!useDates ? 'bg-primary-600 border-primary-500 text-white shadow-lg shadow-primary-900/20' : 'bg-neutral-800 border-neutral-700 text-neutral-400 hover:bg-neutral-700'}`}
+                            title="Track Payments By: Calendar Dates or Manual Count"
+                        >
+                            {useDates ? 'DATES' : 'COUNT'}
+                        </button>
                     </div>
+                    <select value={values.frequency} onChange={(e) => handleChange('frequency', e.target.value)} className="bg-neutral-800 border border-neutral-700 rounded-lg px-2 py-0.5 text-[10px] font-bold text-neutral-300 focus:outline-none">
+                        {FREQUENCIES.map(f => <option key={f.value} value={f.value}>{f.label}</option>)}
+                    </select>
                 </div>
             </div>
 
@@ -371,8 +505,8 @@ const LoanCalculator = ({ toggleHelp, toggleSettings }) => {
                     <p className="font-bold text-primary-400 mb-1">Loan & Amortization Calculator</p>
                     <p className="text-[11px] leading-relaxed">
                         Calculate loan payments, total interest, and view full amortization schedules.
-                        Track outstanding balances at any point using dates or payment counts.
-                        Export schedules to PDF or CSV.
+                        Add extra periodic payments directly or specify a target total payment to compute extra principal automatically.
+                        Track outstanding balances at any point using dates or payment counts, and export schedules to PDF, Excel, or CSV.
                     </p>
                 </div>
             )}
@@ -439,24 +573,66 @@ const LoanCalculator = ({ toggleHelp, toggleSettings }) => {
                                 })}
                             </div>
 
-                            {/* Tracking Method Segmented Control */}
-                            <div className="flex items-center justify-between mt-3 mb-2 px-1">
-                                <span className="text-[10px] uppercase tracking-wider text-neutral-500 font-extrabold">Track Payments By</span>
-                                <div className="flex bg-neutral-900 border border-neutral-800 p-0.5 rounded-lg mt-4 mb-3">
-                                    <button 
-                                        type="button"
-                                        onClick={() => setUseDates(true)}
-                                        className={`px-3 py-1 text-[10px] font-bold rounded-md transition-all ${useDates ? 'bg-primary-500 text-neutral-900 font-black shadow-md' : 'text-neutral-400 hover:text-white hover:bg-neutral-800/50'}`}
-                                    >
-                                        Calendar Dates
-                                    </button>
-                                    <button 
-                                        type="button"
-                                        onClick={() => setUseDates(false)}
-                                        className={`px-3 py-1 text-[10px] font-bold rounded-md transition-all ${!useDates ? 'bg-primary-500 text-neutral-900 font-black shadow-md' : 'text-neutral-400 hover:text-white hover:bg-neutral-800/50'}`}
-                                    >
-                                        Manual Count
-                                    </button>
+                            {/* Extra Periodic Payment with Inline Mode Toggle */}
+                            <div className="bg-neutral-800/50 rounded-xl p-2.5 border border-transparent hover:border-neutral-700 transition-all">
+                                <div className="flex justify-between items-center gap-3">
+                                    <div className="flex flex-col shrink-0 items-start text-left">
+                                        <div className="flex items-center gap-1.5">
+                                            <label
+                                                onClick={focusExtraPayment}
+                                                className="text-sm font-bold text-neutral-300 cursor-pointer hover:text-primary-400 transition-colors whitespace-nowrap"
+                                                title="Click to Clear"
+                                            >
+                                                {extraMode === 'extra' ? 'Extra Payment' : 'Total Payment'}
+                                            </label>
+                                            <button
+                                                type="button"
+                                                onClick={() => handleExtraModeChange(extraMode === 'extra' ? 'total' : 'extra')}
+                                                className="bg-neutral-900 border border-neutral-700 rounded px-1.5 py-0.5 text-[9px] font-bold text-neutral-400 hover:text-white uppercase tracking-wider transition-colors"
+                                                title="Toggle between Extra Amount and Total Payment"
+                                            >
+                                                {extraMode === 'extra' ? 'Extra' : 'Total'}
+                                            </button>
+                                        </div>
+                                        <span className="text-[9px] uppercase tracking-wider font-semibold font-mono">
+                                            {extraMode === 'extra' ? (
+                                                rawExtraInput > 0 && baseRegularPayment > 0 ? (
+                                                    <span className="text-emerald-400">
+                                                        Total: {formatCurrency(baseRegularPayment + rawExtraInput)}
+                                                    </span>
+                                                ) : baseRegularPayment > 0 ? (
+                                                    <span className="text-neutral-500">
+                                                        Reg: {formatCurrency(baseRegularPayment)}
+                                                    </span>
+                                                ) : (
+                                                    <span className="text-neutral-500">Added to Regular</span>
+                                                )
+                                            ) : (
+                                                resolvedExtraPayment > 0 ? (
+                                                    <span className="text-emerald-400">
+                                                        Extra: +{formatCurrency(resolvedExtraPayment)}
+                                                    </span>
+                                                ) : isTotalBelowRegular ? (
+                                                    <span className="text-amber-400">
+                                                        Min Reg: {formatCurrency(baseRegularPayment)}
+                                                    </span>
+                                                ) : baseRegularPayment > 0 ? (
+                                                    <span className="text-neutral-500">
+                                                        Reg: {formatCurrency(baseRegularPayment)}
+                                                    </span>
+                                                ) : (
+                                                    <span className="text-neutral-500">Regular + Extra</span>
+                                                )
+                                            )}
+                                        </span>
+                                    </div>
+                                    <FormattedNumberInput
+                                        ref={extraPaymentRef}
+                                        value={values.extraPaymentInput}
+                                        onChange={(e) => handleChange('extraPaymentInput', e.target.value)}
+                                        decimals={2}
+                                        className="bg-transparent text-right text-base font-mono text-white focus:outline-none w-full flex-1 min-w-0"
+                                    />
                                 </div>
                             </div>
 
@@ -516,16 +692,15 @@ const LoanCalculator = ({ toggleHelp, toggleSettings }) => {
                                     </div>
                                 </div>
                             )}
-                        </div>
 
-                        {result ? (
-                            <div className="mt-1.5 mb-5 bg-gradient-to-br from-emerald-900/30 to-neutral-800/50 border border-emerald-500/30 rounded-xl p-2.5 space-y-2">
+                            {result ? (
+                                <div className="mt-2 bg-gradient-to-br from-emerald-900/30 to-neutral-800/50 border border-emerald-500/30 rounded-xl p-2.5 space-y-2">
                                 <div className="flex justify-between items-center mb-1">
                                     <div className="flex items-center gap-2">
                                         <span className="text-[9px] font-bold text-neutral-500 uppercase tracking-wider">Results</span>
                                         <div className="flex items-center gap-1.5 text-[8px] font-bold uppercase tracking-tight text-emerald-400">
                                             <div className="w-1 h-1 rounded-full bg-emerald-500" />
-                                            Amortization Base
+                                            {hasExtraPayment ? 'Accelerated Payoff' : 'Amortization Base'}
                                         </div>
                                     </div>
                                     <div className="flex gap-3">
@@ -541,6 +716,11 @@ const LoanCalculator = ({ toggleHelp, toggleSettings }) => {
                                             <button onClick={(e) => copyToClipboard(amountToWords(result.totalInterest), e.currentTarget)} className="opacity-40 hover:opacity-100 transition-opacity p-0.5 hover:bg-white/10 rounded text-neutral-500 hover:text-white" title="Copy in Words"><Copy size={9} /></button>
                                         </div>
                                         <p className="text-base font-bold text-white font-mono mt-0.5">{formatCurrency(result.totalInterest)}</p>
+                                        {hasExtraPayment && result.interestSaved > 0 && (
+                                            <p className="text-[9px] font-bold text-emerald-400 font-mono mt-0.5">
+                                                Saved {formatCurrency(result.interestSaved)}
+                                            </p>
+                                        )}
                                     </div>
                                     <div className="bg-neutral-900/50 rounded-lg p-2 border border-neutral-700/50 relative group text-left">
                                         <div className="flex justify-between items-start">
@@ -552,22 +732,46 @@ const LoanCalculator = ({ toggleHelp, toggleSettings }) => {
                                 </div>
 
                                 <div className="bg-neutral-900/80 rounded-lg p-2.5 border border-emerald-500/30 relative group text-left">
-                                    <div className="flex justify-between items-center">
-                                        <div>
+                                    <div className="flex justify-between items-center gap-2">
+                                        <div className="min-w-0">
                                             <div className="flex items-center gap-2">
-                                                <p className="text-[9px] font-bold text-neutral-500 uppercase tracking-wider">Periodic Payment</p>
-                                                <button onClick={(e) => copyToClipboard(amountToWords(result.monthlyPayment), e.currentTarget)} className="opacity-40 hover:opacity-100 transition-opacity p-0.5 hover:bg-white/10 rounded text-neutral-500 hover:text-white" title="Copy in Words"><Copy size={9} /></button>
+                                                <p className="text-[9px] font-bold text-neutral-500 uppercase tracking-wider">
+                                                    {hasExtraPayment ? 'Total Periodic Payment' : 'Periodic Payment'}
+                                                </p>
+                                                <button onClick={(e) => copyToClipboard(amountToWords(hasExtraPayment ? result.totalPeriodicPayment : result.monthlyPayment), e.currentTarget)} className="opacity-40 hover:opacity-100 transition-opacity p-0.5 hover:bg-white/10 rounded text-neutral-500 hover:text-white" title="Copy in Words"><Copy size={9} /></button>
                                             </div>
-                                            <p className="text-2xl font-black text-white mt-0.5 leading-none">{formatCurrency(result.monthlyPayment)}</p>
+                                            <p className="text-2xl font-black text-white mt-0.5 leading-none">
+                                                {formatCurrency(hasExtraPayment ? result.totalPeriodicPayment : result.monthlyPayment)}
+                                            </p>
+                                            {hasExtraPayment && (
+                                                <p className="text-[10px] font-mono text-neutral-400 mt-1">
+                                                    Reg {formatCurrency(result.monthlyPayment)} <span className="text-emerald-400 font-bold">+ {formatCurrency(result.extraPayment)}</span>
+                                                </p>
+                                            )}
                                         </div>
-                                        {useDates && (
-                                            <div className="text-right">
+                                        {useDates ? (
+                                            <div className="text-right shrink-0">
                                                 <p className="text-[9px] font-bold text-neutral-500 uppercase tracking-wider">Periods (Paid / Left)</p>
                                                 <p className="text-xs font-bold text-primary-400">
-                                                    {result.calculatedPayments} / {((values.years || 0) * (values.frequency || 12)) - result.calculatedPayments}
+                                                    {Math.min(result.calculatedPayments, result.payoffPeriods)} / {Math.max(0, result.payoffPeriods - result.calculatedPayments)}
+                                                </p>
+                                                {hasExtraPayment && result.periodsSaved > 0 && (
+                                                    <p className="text-[9px] font-bold text-emerald-400 mt-0.5">
+                                                        {formatTimeSaved(result.periodsSaved, values.frequency || 12)}
+                                                    </p>
+                                                )}
+                                            </div>
+                                        ) : hasExtraPayment && result.periodsSaved > 0 ? (
+                                            <div className="text-right shrink-0">
+                                                <p className="text-[9px] font-bold text-neutral-500 uppercase tracking-wider">Payoff Periods</p>
+                                                <p className="text-xs font-bold text-primary-400">
+                                                    {result.payoffPeriods} / {result.originalPeriods}
+                                                </p>
+                                                <p className="text-[9px] font-bold text-emerald-400 mt-0.5">
+                                                    {formatTimeSaved(result.periodsSaved, values.frequency || 12)}
                                                 </p>
                                             </div>
-                                        )}
+                                        ) : null}
                                     </div>
                                 </div>
 
@@ -620,13 +824,14 @@ const LoanCalculator = ({ toggleHelp, toggleSettings }) => {
                                     )
                                 )}
                             </div>
-                        ) : (
-                            <div className="mt-1.5 mb-5 h-[140px] shrink-0">
-                                <AwaitingCalculation Icon={DollarSign} />
-                            </div>
-                        )}
+                            ) : (
+                                <div className="mt-2 h-[140px] shrink-0">
+                                    <AwaitingCalculation Icon={DollarSign} />
+                                </div>
+                            )}
+                        </div>
 
-                        <div className="flex gap-1.5 mt-1.5">
+                        <div className="flex gap-1.5 mt-1.5 pt-1 shrink-0">
                             <button
                                 onClick={() => setResult(null)}
                                 className="w-[12%] bg-neutral-800 border border-neutral-700 text-neutral-400 font-bold text-xs py-2.5 rounded-xl active:scale-[0.98] transition-all hover:bg-neutral-700 hover:text-white hover:border-neutral-600 flex items-center justify-center gap-1 uppercase tracking-wider"
@@ -666,12 +871,13 @@ const LoanCalculator = ({ toggleHelp, toggleSettings }) => {
                             </div>
                         </div>
                         <div className="flex-1 overflow-auto scrollbar-hide">
-                            <table className="w-full text-left text-xs">
+                            <table className={`w-full text-left ${hasExtraPayment ? 'text-[11px]' : 'text-xs'}`}>
                                 <thead className="sticky top-0 bg-[#1a1a1a] text-neutral-500 font-bold uppercase tracking-wider z-10">
                                     <tr>
                                         <th className="px-1 py-2">Date (Period)</th>
                                         <th className="px-1 py-2 text-right">Interest</th>
                                         <th className="px-1 py-2 text-right">Principal</th>
+                                        {hasExtraPayment && <th className="px-1 py-2 text-right text-cyan-500">Extra</th>}
                                         <th className="px-1 py-2 text-right">Balance</th>
                                     </tr>
                                 </thead>
@@ -683,7 +889,10 @@ const LoanCalculator = ({ toggleHelp, toggleSettings }) => {
                                                 <span className="text-neutral-600">({row.month})</span>
                                             </td>
                                             <td className="px-1 py-2 font-mono text-right text-neutral-400">{row.interest.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
-                                            <td className="px-1 py-2 font-mono text-right text-neutral-400">{row.principal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                                            <td className="px-1 py-2 font-mono text-right text-neutral-400">{(hasExtraPayment ? row.regularPrincipal : row.principal).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                                            {hasExtraPayment && (
+                                                <td className="px-1 py-2 font-mono text-right text-cyan-400">{row.extraPrincipal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                                            )}
                                             <td className="px-1 py-2 font-mono text-emerald-500 font-bold text-right">{row.balance.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                                         </tr>
                                     ))}

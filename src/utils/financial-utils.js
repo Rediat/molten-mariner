@@ -241,39 +241,121 @@ export const calculateTVM = (target, values, mode = 'END', frequency = 12, inter
     return 0;
 };
 
-export const calculateLoan = (amount, rate, termYears, paymentsMade = 0, frequency = 12) => {
+export const calculateRegularPeriodicPayment = (amount, rate, termYears, frequency = 12) => {
+    const n = termYears * frequency;
+    if (!amount || amount <= 0 || !n || n <= 0) return 0;
+
+    const r = rate / 100 / frequency;
+    if (r === 0) {
+        return amount / n;
+    }
+    const factor = Math.pow(1 + r, n);
+    return amount * (r * factor) / (factor - 1);
+};
+
+export const calculateLoan = (amount, rate, termYears, paymentsMade = 0, frequency = 12, extraPayment = 0) => {
     const r = rate / 100 / frequency;
     const n = termYears * frequency;
+    const extra = Math.max(0, Number(extraPayment) || 0);
 
-    // Periodic Payment Formula: P * r * (1+r)^n / ((1+r)^n - 1)
-    let payment = 0;
-    if (r === 0) {
-        payment = amount / n;
-    } else {
-        payment = amount * (r * Math.pow(1 + r, n)) / (Math.pow(1 + r, n) - 1);
+    if (!amount || amount <= 0 || !n || n <= 0) {
+        return {
+            monthlyPayment: 0,
+            extraPayment: extra,
+            totalPeriodicPayment: extra,
+            totalPayment: 0,
+            totalInterest: 0,
+            outstandingBalance: 0,
+            originalTotalInterest: 0,
+            interestSaved: 0,
+            originalPeriods: Math.max(0, n || 0),
+            payoffPeriods: 0,
+            periodsSaved: 0
+        };
     }
 
-    const totalPayment = payment * n;
-    const totalInterest = totalPayment - amount;
+    // Periodic Payment Formula: P * r * (1+r)^n / ((1+r)^n - 1)
+    const payment = calculateRegularPeriodicPayment(amount, rate, termYears, frequency);
+    const originalTotalPayment = payment * n;
+    const originalTotalInterest = originalTotalPayment - amount;
 
-    // Calculate Outstanding Balance
-    // B = P * ((1+r)^n - (1+r)^p) / ((1+r)^n - 1)
-    let balance = 0;
-    if (paymentsMade < n) {
-        if (r === 0) {
-            balance = amount - (payment * paymentsMade);
+    if (extra <= 0) {
+        // Calculate Outstanding Balance
+        // B = P * ((1+r)^n - (1+r)^p) / ((1+r)^n - 1)
+        let balance = 0;
+        if (paymentsMade < n) {
+            if (r === 0) {
+                balance = amount - (payment * paymentsMade);
+            } else {
+                const factorN = Math.pow(1 + r, n);
+                const factorP = Math.pow(1 + r, paymentsMade);
+                balance = amount * (factorN - factorP) / (factorN - 1);
+            }
+        }
+
+        return {
+            monthlyPayment: payment, // Kept key name for compatibility, but represents regular periodic payment
+            extraPayment: 0,
+            totalPeriodicPayment: payment,
+            totalPayment: originalTotalPayment,
+            totalInterest: originalTotalInterest,
+            outstandingBalance: Math.max(0, balance),
+            originalTotalInterest,
+            interestSaved: 0,
+            originalPeriods: n,
+            payoffPeriods: n,
+            periodsSaved: 0
+        };
+    }
+
+    // Simulate accelerated amortization with extra periodic principal payment
+    const scheduledTotal = payment + extra;
+    let balance = amount;
+    let totalInterest = 0;
+    let totalPayment = 0;
+    let payoffPeriods = 0;
+    let balanceAtPaymentsMade = paymentsMade <= 0 ? amount : 0;
+
+    for (let i = 1; i <= n && balance > 1e-6; i++) {
+        const interest = balance * r;
+        let principal;
+        let actualPayment;
+
+        if (balance + interest <= scheduledTotal + 1e-6) {
+            principal = balance;
+            actualPayment = interest + principal;
+            balance = 0;
         } else {
-            const factorN = Math.pow(1 + r, n);
-            const factorP = Math.pow(1 + r, paymentsMade);
-            balance = amount * (factorN - factorP) / (factorN - 1);
+            actualPayment = scheduledTotal;
+            principal = actualPayment - interest;
+            balance -= principal;
+        }
+
+        totalInterest += interest;
+        totalPayment += actualPayment;
+        payoffPeriods = i;
+
+        if (i === paymentsMade) {
+            balanceAtPaymentsMade = Math.max(0, balance);
         }
     }
 
+    if (paymentsMade >= payoffPeriods) {
+        balanceAtPaymentsMade = 0;
+    }
+
     return {
-        monthlyPayment: payment, // Kept key name for compatibility, but represents periodic payment
+        monthlyPayment: payment,
+        extraPayment: extra,
+        totalPeriodicPayment: scheduledTotal,
         totalPayment,
         totalInterest,
-        outstandingBalance: Math.max(0, balance)
+        outstandingBalance: Math.max(0, balanceAtPaymentsMade),
+        originalTotalInterest,
+        interestSaved: Math.max(0, originalTotalInterest - totalInterest),
+        originalPeriods: n,
+        payoffPeriods,
+        periodsSaved: Math.max(0, n - payoffPeriods)
     };
 };
 
@@ -320,15 +402,14 @@ export const calculateBondYTM = (faceValue, couponRate, price, years, frequency 
     return r * frequency * 100;
 };
 
-export const getAmortizationSchedule = (amount, rate, termYears, frequency = 12, startDate = null) => {
+export const getAmortizationSchedule = (amount, rate, termYears, frequency = 12, startDate = null, extraPayment = 0) => {
     const r = rate / 100 / frequency;
     const n = termYears * frequency;
-    let payment = 0;
-    if (r === 0) {
-        payment = amount / n;
-    } else {
-        payment = amount * (r * Math.pow(1 + r, n)) / (Math.pow(1 + r, n) - 1);
-    }
+    if (!amount || amount <= 0 || !n || n <= 0) return [];
+
+    const regularPayment = calculateRegularPeriodicPayment(amount, rate, termYears, frequency);
+    const extra = Math.max(0, Number(extraPayment) || 0);
+    const scheduledTotal = regularPayment + extra;
 
     const schedule = [];
     let balance = amount;
@@ -336,10 +417,23 @@ export const getAmortizationSchedule = (amount, rate, termYears, frequency = 12,
     // Parse start date if provided
     let currentDate = startDate ? new Date(startDate) : new Date();
 
-    for (let i = 1; i <= n; i++) {
+    for (let i = 1; i <= n && balance > 1e-6; i++) {
         const interest = balance * r;
-        const principal = payment - interest;
-        balance -= principal;
+        let principal;
+        let actualPayment;
+
+        if (balance + interest <= scheduledTotal + 1e-6 || (extra === 0 && i === n)) {
+            principal = balance;
+            actualPayment = interest + principal;
+            balance = 0;
+        } else {
+            actualPayment = scheduledTotal;
+            principal = actualPayment - interest;
+            balance -= principal;
+        }
+
+        const regularPrincipal = Math.min(principal, Math.max(0, regularPayment - interest));
+        const extraPrincipal = Math.max(0, principal - regularPrincipal);
 
         // Calculate date for this payment
         // Assuming end of period payments, so add 1 period to start date initially?
@@ -385,9 +479,11 @@ export const getAmortizationSchedule = (amount, rate, termYears, frequency = 12,
         schedule.push({
             month: i,
             date: dateStr,
-            payment,
+            payment: actualPayment,
             interest,
             principal,
+            regularPrincipal,
+            extraPrincipal,
             balance: Math.max(0, balance)
         });
     }

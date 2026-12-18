@@ -30,6 +30,10 @@ const HistoryOverlay = ({ isOpen, onClose, module, title }) => {
                     let label = k;
                     if (['npv', 'irr', 'mirr', 'pi', 'fv', 'pv', 'pmt'].includes(k)) label = k.toUpperCase();
                     if (k === 'totalInterest') label = 'Interest';
+                    if (k === 'extraPayment') label = 'Extra Pmt';
+                    if (k === 'totalPeriodicPayment') label = 'Total Pmt';
+                    if (k === 'interestSaved') label = 'Interest Saved';
+                    if (k === 'payoffPeriods') label = 'Payoff Periods';
                     if (k === 'totalDeduction') label = 'Total Deduction';
                     if (k === 'commission') label = 'Commission';
                     if (k === 'vat') label = 'VAT on Fee';
@@ -37,7 +41,7 @@ const HistoryOverlay = ({ isOpen, onClose, module, title }) => {
                     if (k === 'ecma') label = 'ECMA Fee';
                     if (k === 'totalFees') label = 'Total Charges';
                     if (k === 'netProceeds') label = 'Settlement';
-                    return `${label}: ${typeof v === 'number' ? formatNum(v) : v}`;
+                    return `${label}: ${typeof v === 'number' ? formatNum(v, getDecimalsForField(k)) : v}`;
                 })
                 .join(', ');
         }
@@ -45,7 +49,7 @@ const HistoryOverlay = ({ isOpen, onClose, module, title }) => {
     };
 
     const getDecimalsForField = (key) => {
-        const zeroDecimalFields = ['n', 'years', 'paymentsMade', 'frequency', 'compounding'];
+        const zeroDecimalFields = ['n', 'years', 'paymentsMade', 'calculatedPayments', 'payoffPeriods', 'frequency', 'compounding'];
         return zeroDecimalFields.includes(key) ? 0 : 2;
     };
 
@@ -100,6 +104,8 @@ const HistoryOverlay = ({ isOpen, onClose, module, title }) => {
                                         if (k === 'amount') label = 'Principal';
                                         if (k === 'doublingTime') label = 'Doubling';
                                         if (k === 'netDoublingTime') label = 'Net Doubling';
+                                        if (k === 'extraPayment') label = 'Extra Pmt';
+                                        if (k === 'targetPayment') label = 'Target Pmt';
                                         
                                         return (
                                             <div key={k} className="flex justify-between gap-2">

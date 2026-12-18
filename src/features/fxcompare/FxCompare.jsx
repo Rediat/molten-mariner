@@ -12,6 +12,7 @@ import tbillData from '../tbill/data.json';
 import fxData from './fxData.json';
 import bankFxData from './bankFxData.json';
 import { compareReturns, compareRollingReturns, compareLeverageReturns, compareDepositReturns, TENURES, getMonthKey, getFxRateWithFallback } from './compareLogic';
+import { calculateRegularPeriodicPayment } from '../../utils/financial-utils';
 
 const CURRENCY_NAMES = {
     'USD': 'US Dollar',
@@ -159,6 +160,8 @@ const FxCompare = ({ toggleHelp, toggleSettings, tbillBrokerageRate }) => {
     const [loanRate, setLoanRate] = useState(12.5);
     const [loanYears, setLoanYears] = useState(7);
     const [loanFrequency, setLoanFrequency] = useState(12);
+    const [loanExtraMode, setLoanExtraMode] = useState('extra'); // 'extra' | 'total'
+    const [loanExtraPaymentInput, setLoanExtraPaymentInput] = useState(0);
     const [customTbillRate, setCustomTbillRate] = useState(25);
     const [expandedRounds, setExpandedRounds] = useState(false);
     const [auctionSearch, setAuctionSearch] = useState('');
@@ -183,6 +186,7 @@ const FxCompare = ({ toggleHelp, toggleSettings, tbillBrokerageRate }) => {
     const tbillRateRef = useRef(null);
     const loanRateRef = useRef(null);
     const loanYearsRef = useRef(null);
+    const loanExtraPaymentRef = useRef(null);
     const depositTaxRef = useRef(null);
     const foreignAprRef = useRef(null);
     const localAprRef = useRef(null);
@@ -203,6 +207,7 @@ const FxCompare = ({ toggleHelp, toggleSettings, tbillBrokerageRate }) => {
     const focusTbillRate = useInputFocus(setCustomTbillRate, tbillRateRef, handleClear);
     const focusLoanRate = useInputFocus(setLoanRate, loanRateRef, handleClear);
     const focusLoanYears = useInputFocus(setLoanYears, loanYearsRef, handleClear);
+    const focusLoanExtraPayment = useInputFocus(setLoanExtraPaymentInput, loanExtraPaymentRef, handleClear);
     const focusDepositTax = useInputFocus(setDepositTaxRate, depositTaxRef, handleClear);
     const focusForeignApr = useInputFocus(setForeignApr, foreignAprRef, handleClear);
     const focusLocalApr = useInputFocus(setLocalApr, localAprRef, handleClear);
@@ -210,6 +215,34 @@ const FxCompare = ({ toggleHelp, toggleSettings, tbillBrokerageRate }) => {
     const focusLocalTax = useInputFocus(setLocalTaxRate, localTaxRef, handleClear);
     const focusReinvestFixed = useInputFocus(setReinvestmentFixedAmount, reinvestFixedRef, handleClear);
     const focusReinvestDeduction = useInputFocus(setReinvestmentDeduction, reinvestDeductionRef, handleClear);
+
+    const baseLoanRegularPayment = useMemo(
+        () => calculateRegularPeriodicPayment(budget || 0, loanRate || 0, loanYears || 0, loanFrequency || 12),
+        [budget, loanRate, loanYears, loanFrequency]
+    );
+    const rawLoanExtraInput = Math.max(0, loanExtraPaymentInput || 0);
+    const isLoanTotalBelowRegular = loanExtraMode === 'total' && rawLoanExtraInput > 0 && baseLoanRegularPayment > 0 && rawLoanExtraInput < baseLoanRegularPayment;
+    const resolvedLoanExtraPayment = loanExtraMode === 'extra'
+        ? rawLoanExtraInput
+        : (rawLoanExtraInput > baseLoanRegularPayment && baseLoanRegularPayment > 0 ? rawLoanExtraInput - baseLoanRegularPayment : 0);
+
+    const handleLoanExtraModeChange = (nextMode) => {
+        if (nextMode === loanExtraMode) return;
+        const currentVal = Math.max(0, loanExtraPaymentInput || 0);
+        let nextVal = 0;
+        if (nextMode === 'total') {
+            nextVal = currentVal > 0 && baseLoanRegularPayment > 0
+                ? Number((baseLoanRegularPayment + currentVal).toFixed(2))
+                : 0;
+        } else {
+            nextVal = currentVal > baseLoanRegularPayment && baseLoanRegularPayment > 0
+                ? Number((currentVal - baseLoanRegularPayment).toFixed(2))
+                : 0;
+        }
+        setLoanExtraPaymentInput(nextVal);
+        setLoanExtraMode(nextMode);
+        handleClear();
+    };
 
     useEffect(() => {
         const handleClickOutside = (event) => {
@@ -270,7 +303,8 @@ const FxCompare = ({ toggleHelp, toggleSettings, tbillBrokerageRate }) => {
                 reinvestmentFixedAmount || 0,
                 reinvestmentDeduction || 0,
                 reinvestmentFixedSubMode,
-                depositPayoutTiming
+                depositPayoutTiming,
+                leverageAsset === 'deposit' ? resolvedLoanExtraPayment : 0
             );
             setLeverageResult(res);
         } else if (mode === 'deposit') {
@@ -357,6 +391,14 @@ const FxCompare = ({ toggleHelp, toggleSettings, tbillBrokerageRate }) => {
         ];
 
         if (leverageAsset === 'deposit') {
+            if ((leverageResult.loanResult?.extraPayment || 0) > 0) {
+                rows.push(
+                    ['Loan Extra Payment', formatCurrency(leverageResult.loanResult.extraPayment)],
+                    ['Loan Total Periodic Payment', formatCurrency(leverageResult.loanResult.totalPeriodicPayment)],
+                    ['Loan Payoff Periods', `${leverageResult.loanResult.payoffPeriods} of ${leverageResult.loanResult.originalPeriods} (${leverageResult.loanResult.periodsSaved} saved)`],
+                    ['Loan Interest Saved', formatCurrency(leverageResult.loanResult.interestSaved)]
+                );
+            }
             rows.push(
                 ['Interest Type', depositInterestType],
                 ['Compounding Frequency', depositCompoundingFreq === 0 ? 'At Maturity' : `${depositCompoundingFreq}x/year`],
@@ -439,8 +481,11 @@ const FxCompare = ({ toggleHelp, toggleSettings, tbillBrokerageRate }) => {
         const termText = leverageAsset === 'tbill' ? `Tenure: ${selectedTenure}d` : `Tenure: ${getPeriodLabel(selectedTenure)}`;
         
         const profitLabel = leverageAsset === 'tbill' ? 'Total Profit' : 'Net Interest';
+        const extraLoanSummary = leverageAsset === 'deposit' && (leverageResult.loanResult?.extraPayment || 0) > 0
+            ? ` | Extra Pmt: ${formatCurrency(leverageResult.loanResult.extraPayment)} (Saved: ${formatCurrency(leverageResult.loanResult.interestSaved)}, ${leverageResult.loanResult.payoffPeriods}/${leverageResult.loanResult.originalPeriods} periods)`
+            : '';
         const summaryLines = [
-            `Loan: ${formatCurrency(budget)} | Rate: ${loanRate.toFixed(2)}% | Term: ${loanYears}y | Freq: ${loanFrequency} | Total Interest: ${formatCurrency(leverageResult.loanResult.totalInterest)}`,
+            `Loan: ${formatCurrency(budget)} | Rate: ${loanRate.toFixed(2)}% | Term: ${loanYears}y | Freq: ${loanFrequency} | Total Interest: ${formatCurrency(leverageResult.loanResult.totalInterest)}${extraLoanSummary}`,
             `${leverageAsset === 'tbill' ? 'T-Bill' : 'Deposit'}: ${customTbillRate.toFixed(2)}% | ${leverageResult.reinvestmentType === 'fixed' ? (leverageResult.reinvestmentFixedSubMode === 'deduction' ? `Fixed Deduction: ${formatCurrency(leverageResult.reinvestmentDeduction || 0)}` : `Fixed Reinvest: ${formatCurrency(leverageResult.reinvestmentFixedAmount || 0)}`) : `Reinvestment: ${reinvestmentPercentage}%`} | ${termText} | ROI: ${leverageResult.tbillTotalROI.toFixed(2)}% | Final: ${formatCurrency(leverageResult.tbillFinalValue)} | ${profitLabel}: ${formatCurrency(leverageResult.tbillTotalProfit)} | Net Profit: ${formatCurrency(leverageResult.netProfit)}`
         ];
 
@@ -531,6 +576,15 @@ const FxCompare = ({ toggleHelp, toggleSettings, tbillBrokerageRate }) => {
         ];
 
         if (leverageAsset === 'deposit') {
+            if ((leverageResult.loanResult?.extraPayment || 0) > 0) {
+                data.push(
+                    ["Loan Extra Payment", leverageResult.loanResult.extraPayment],
+                    ["Loan Total Periodic Payment", leverageResult.loanResult.totalPeriodicPayment],
+                    ["Loan Payoff Periods", leverageResult.loanResult.payoffPeriods],
+                    ["Loan Periods Saved", leverageResult.loanResult.periodsSaved],
+                    ["Loan Interest Saved", leverageResult.loanResult.interestSaved]
+                );
+            }
             data.push(
                 ["Interest Type", depositInterestType],
                 ["Compounding Frequency", depositCompoundingFreq === 0 ? "At Maturity" : `${depositCompoundingFreq}x/year`],
@@ -1021,54 +1075,200 @@ const FxCompare = ({ toggleHelp, toggleSettings, tbillBrokerageRate }) => {
                                 </select>
                             </div>
                         </div>
-                        {/* Reinvestment Rate Row */}
-                        <div className="border-t border-neutral-700/50 pt-1.5 flex flex-col gap-1">
-                            <div className="flex justify-between items-center">
-                                <div className="flex items-center gap-1.5">
-                                    <label className="text-[9px] uppercase tracking-wider text-neutral-500 font-bold block select-none">
-                                        Reinvestment {reinvestmentType === 'percentage' ? `Rate (${reinvestmentPercentage}%)` : 'Strategy'}
+                        {/* Loan Extra Payment Row (Deposit Leverage) */}
+                        {leverageAsset === 'deposit' && (
+                            <div className="border-t border-neutral-700/50 pt-1.5 flex items-center justify-between gap-2">
+                                <div className="flex flex-col shrink-0 items-start text-left">
+                                    <div className="flex items-center gap-1.5">
+                                        <label
+                                            onClick={focusLoanExtraPayment}
+                                            className="text-[10px] uppercase tracking-wider text-neutral-400 font-bold cursor-pointer hover:text-emerald-400 transition-colors select-none whitespace-nowrap"
+                                            title="Click to Clear"
+                                        >
+                                            {loanExtraMode === 'extra' ? 'Extra Payment' : 'Total Payment'}
+                                        </label>
+                                        <button
+                                            type="button"
+                                            onClick={() => handleLoanExtraModeChange(loanExtraMode === 'extra' ? 'total' : 'extra')}
+                                            className="bg-neutral-900 border border-neutral-700 rounded px-1.5 py-0.5 text-[8px] font-bold text-neutral-400 hover:text-white uppercase tracking-wider transition-colors"
+                                            title="Toggle between Extra Payment and Total Payment"
+                                        >
+                                            {loanExtraMode === 'extra' ? 'Extra' : 'Total'}
+                                        </button>
+                                    </div>
+                                    <span className="text-[9px] font-mono leading-tight mt-0.5">
+                                        {loanExtraMode === 'extra' ? (
+                                            rawLoanExtraInput > 0 && baseLoanRegularPayment > 0 ? (
+                                                <span className="text-emerald-400">
+                                                    Total: {formatCurrency(baseLoanRegularPayment + rawLoanExtraInput)}
+                                                </span>
+                                            ) : baseLoanRegularPayment > 0 ? (
+                                                <span className="text-neutral-500">
+                                                    Reg: {formatCurrency(baseLoanRegularPayment)}
+                                                </span>
+                                            ) : null
+                                        ) : (
+                                            resolvedLoanExtraPayment > 0 ? (
+                                                <span className="text-emerald-400">
+                                                    Extra: +{formatCurrency(resolvedLoanExtraPayment)}
+                                                </span>
+                                            ) : isLoanTotalBelowRegular ? (
+                                                <span className="text-amber-400">
+                                                    Min Reg: {formatCurrency(baseLoanRegularPayment)}
+                                                </span>
+                                            ) : baseLoanRegularPayment > 0 ? (
+                                                <span className="text-neutral-500">
+                                                    Reg: {formatCurrency(baseLoanRegularPayment)}
+                                                </span>
+                                            ) : null
+                                        )}
+                                    </span>
+                                </div>
+                                <FormattedNumberInput
+                                    ref={loanExtraPaymentRef}
+                                    value={loanExtraPaymentInput}
+                                    onChange={(e) => {
+                                        const raw = e.target.value.replace(/,/g, '');
+                                        const val = raw === '' ? null : parseFloat(raw);
+                                        setLoanExtraPaymentInput(val === null || isNaN(val) ? null : Math.max(0, val));
+                                        handleClear();
+                                    }}
+                                    decimals={2}
+                                    className="bg-neutral-900 border border-neutral-700 rounded-md text-white text-[11px] p-1.5 focus:outline-none focus:border-emerald-500 w-36 shrink-0 font-mono text-right"
+                                />
+                            </div>
+                        )}
+                        {/* Reinvestment Rate Row (Compact, slider removed) */}
+                        <div className="border-t border-neutral-700/50 pt-1.5 flex flex-col gap-1.5">
+                            <div className="flex justify-between items-center gap-1.5">
+                                <div className="flex items-center gap-1 min-w-0">
+                                    <label className="text-[9px] uppercase tracking-wider text-neutral-500 font-bold block select-none whitespace-nowrap">
+                                        Reinvest
                                     </label>
                                     <button
                                         type="button"
                                         onClick={() => setShowStrategyInfo(!showStrategyInfo)}
-                                        className={`flex items-center justify-center p-1 rounded-full transition-all ${showStrategyInfo ? 'bg-emerald-600/20 text-emerald-400 ring-1 ring-emerald-500/50' : 'bg-neutral-800 text-neutral-500 hover:bg-neutral-700'}`}
+                                        className={`flex items-center justify-center p-0.5 rounded-full transition-all shrink-0 ${showStrategyInfo ? 'bg-emerald-600/20 text-emerald-400 ring-1 ring-emerald-500/50' : 'bg-neutral-800 text-neutral-500 hover:bg-neutral-700'}`}
                                         title="Strategy Info"
                                     >
                                         <Info className="w-2.5 h-2.5" />
                                     </button>
+                                    {reinvestmentType === 'percentage' ? (
+                                        <div className="flex items-center gap-1 ml-0.5">
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    setReinvestmentPercentage(prev => Math.max(0, prev - 5));
+                                                    handleClear();
+                                                }}
+                                                className="h-5 w-4 rounded bg-neutral-900 hover:bg-neutral-800 text-neutral-400 hover:text-white border border-neutral-700 transition-colors flex items-center justify-center shrink-0"
+                                                title="Decrease by 5%"
+                                            >
+                                                <ChevronLeft className="w-2.5 h-2.5" />
+                                            </button>
+                                            <FormattedNumberInput
+                                                value={reinvestmentPercentage}
+                                                onChange={(e) => {
+                                                    let val = parseFloat(e.target.value.replace(/,/g, ''));
+                                                    if (isNaN(val)) val = 0;
+                                                    if (val < 0) val = 0;
+                                                    if (val > 100) val = 100;
+                                                    setReinvestmentPercentage(val);
+                                                    handleClear();
+                                                }}
+                                                decimals={0}
+                                                className="bg-neutral-900 border border-neutral-700 rounded text-white text-[10px] h-5 focus:outline-none focus:border-emerald-500 w-10 shrink-0 font-mono text-center"
+                                            />
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    setReinvestmentPercentage(prev => Math.min(100, prev + 5));
+                                                    handleClear();
+                                                }}
+                                                className="h-5 w-4 rounded bg-neutral-900 hover:bg-neutral-800 text-neutral-400 hover:text-white border border-neutral-700 transition-colors flex items-center justify-center shrink-0"
+                                                title="Increase by 5%"
+                                            >
+                                                <ChevronRight className="w-2.5 h-2.5" />
+                                            </button>
+                                        </div>
+                                    ) : (
+                                        <div className="flex bg-neutral-900/90 rounded-md p-0.5 ring-1 ring-neutral-700/60 shrink-0 ml-0.5">
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    if (reinvestmentFixedSubMode !== 'reinvest') {
+                                                        setReinvestmentFixedSubMode('reinvest');
+                                                        handleClear();
+                                                    }
+                                                }}
+                                                className={`px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-wider rounded transition-all ${reinvestmentFixedSubMode === 'reinvest' ? 'bg-emerald-600/25 text-emerald-400 ring-1 ring-emerald-500/40' : 'text-neutral-500 hover:text-neutral-300'}`}
+                                            >
+                                                Reinvest
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    if (reinvestmentFixedSubMode !== 'deduction') {
+                                                        setReinvestmentFixedSubMode('deduction');
+                                                        handleClear();
+                                                    }
+                                                }}
+                                                className={`px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-wider rounded transition-all ${reinvestmentFixedSubMode === 'deduction' ? 'bg-emerald-600/25 text-emerald-400 ring-1 ring-emerald-500/40' : 'text-neutral-500 hover:text-neutral-300'}`}
+                                            >
+                                                Deduct
+                                            </button>
+                                        </div>
+                                    )}
                                 </div>
-                                {/* Toggle between Percentage and Fixed Amount */}
-                                <div className="flex bg-neutral-900/90 rounded-md p-0.5 ring-1 ring-neutral-700/60 shrink-0">
-                                    <button
-                                        type="button"
-                                        onClick={() => {
-                                            if (reinvestmentType !== 'percentage') {
-                                                setReinvestmentType('percentage');
+
+                                <div className="flex items-center gap-1 shrink-0">
+                                    {/* Inline Payout Timing Toggle (Deposit only, % Rate mode) */}
+                                    {leverageAsset === 'deposit' && reinvestmentType === 'percentage' && (
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                setDepositPayoutTiming(prev => prev === 'maturity' ? 'compounding' : 'maturity');
                                                 handleClear();
-                                            }
-                                        }}
-                                        className={`px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider rounded transition-all ${reinvestmentType === 'percentage' ? 'bg-emerald-600/25 text-emerald-400 ring-1 ring-emerald-500/40' : 'text-neutral-500 hover:text-neutral-300'}`}
-                                    >
-                                        % Rate
-                                    </button>
-                                    <button
-                                        type="button"
-                                        onClick={() => {
-                                            if (reinvestmentType !== 'fixed') {
-                                                setReinvestmentType('fixed');
-                                                handleClear();
-                                            }
-                                        }}
-                                        className={`px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider rounded transition-all ${reinvestmentType === 'fixed' ? 'bg-emerald-600/25 text-emerald-400 ring-1 ring-emerald-500/40' : 'text-neutral-500 hover:text-neutral-300'}`}
-                                    >
-                                        Fixed Amount
-                                    </button>
+                                            }}
+                                            className={`px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-wider rounded border transition-all whitespace-nowrap ${depositPayoutTiming === 'compounding' ? 'bg-emerald-600/25 border-emerald-500/40 text-emerald-400' : 'bg-neutral-900 border-neutral-700 text-neutral-400 hover:text-white'}`}
+                                            title={depositPayoutTiming === 'maturity' ? 'Payout at End of Term (click for Each Compounding Period)' : 'Payout on Each Compounding Period (click for End of Term)'}
+                                        >
+                                            {depositPayoutTiming === 'maturity' ? 'End of Term' : 'Compounding'}
+                                        </button>
+                                    )}
+                                    {/* Toggle between Percentage and Fixed Amount */}
+                                    <div className="flex bg-neutral-900/90 rounded-md p-0.5 ring-1 ring-neutral-700/60 shrink-0">
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                if (reinvestmentType !== 'percentage') {
+                                                    setReinvestmentType('percentage');
+                                                    handleClear();
+                                                }
+                                            }}
+                                            className={`px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-wider rounded transition-all ${reinvestmentType === 'percentage' ? 'bg-emerald-600/25 text-emerald-400 ring-1 ring-emerald-500/40' : 'text-neutral-500 hover:text-neutral-300'}`}
+                                        >
+                                            % Rate
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                if (reinvestmentType !== 'fixed') {
+                                                    setReinvestmentType('fixed');
+                                                    handleClear();
+                                                }
+                                            }}
+                                            className={`px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-wider rounded transition-all ${reinvestmentType === 'fixed' ? 'bg-emerald-600/25 text-emerald-400 ring-1 ring-emerald-500/40' : 'text-neutral-500 hover:text-neutral-300'}`}
+                                        >
+                                            Fixed
+                                        </button>
+                                    </div>
                                 </div>
                             </div>
 
                             {/* Toggleable Strategy Info Panel */}
                             {showStrategyInfo && (
-                                <div className="bg-gradient-to-r from-neutral-900/80 to-neutral-800/80 border border-emerald-500/30 rounded-lg p-2 text-[10px] text-neutral-300 scale-100 animate-in fade-in slide-in-from-top-1 duration-200 mt-1">
+                                <div className="bg-gradient-to-r from-neutral-900/80 to-neutral-800/80 border border-emerald-500/30 rounded-lg p-2 text-[10px] text-neutral-300 scale-100 animate-in fade-in slide-in-from-top-1 duration-200">
                                     <p className="font-bold text-emerald-400 mb-0.5 flex items-center gap-1 text-[10px]">
                                         <Info className="w-3 h-3" />
                                         Reinvestment Strategy Details
@@ -1089,198 +1289,55 @@ const FxCompare = ({ toggleHelp, toggleSettings, tbillBrokerageRate }) => {
                                 </div>
                             )}
 
-                            {reinvestmentType === 'percentage' ? (
-                                <div className="flex items-center justify-between gap-2 mt-1">
-                                    <div className="flex items-center gap-1.5 flex-1 min-w-0">
-                                        <button
-                                            type="button"
-                                            onClick={() => {
-                                                setReinvestmentPercentage(prev => Math.max(0, prev - 5));
-                                                handleClear();
-                                            }}
-                                            className="h-6 w-5 p-0.5 rounded bg-neutral-900 hover:bg-neutral-800 text-neutral-400 hover:text-white border border-neutral-700 transition-colors flex items-center justify-center shrink-0"
-                                            title="Decrease by 5%"
+                            {reinvestmentType === 'fixed' && (
+                                <div className="flex items-center justify-between gap-2">
+                                    <div className="flex items-center gap-1.5 min-w-0">
+                                        <label
+                                            onClick={reinvestmentFixedSubMode === 'reinvest' ? focusReinvestFixed : focusReinvestDeduction}
+                                            className="text-[9px] uppercase tracking-wider text-neutral-500 font-bold cursor-pointer hover:text-emerald-400 transition-colors select-none truncate"
                                         >
-                                            <ChevronLeft className="w-3 h-3" />
-                                        </button>
-                                        <input
-                                            type="range"
-                                            min="0"
-                                            max="100"
-                                            step="5"
-                                            value={reinvestmentPercentage}
-                                            onChange={(e) => {
-                                                setReinvestmentPercentage(parseFloat(e.target.value));
-                                                handleClear();
-                                            }}
-                                            className="flex-1 min-w-[60px] max-w-[110px] accent-emerald-500 h-1 bg-neutral-900 rounded-lg appearance-none cursor-pointer"
-                                        />
-                                        <button
-                                            type="button"
-                                            onClick={() => {
-                                                setReinvestmentPercentage(prev => Math.min(100, prev + 5));
-                                                handleClear();
-                                            }}
-                                            className="h-6 w-5 p-0.5 rounded bg-neutral-900 hover:bg-neutral-800 text-neutral-400 hover:text-white border border-neutral-700 transition-colors flex items-center justify-center shrink-0"
-                                            title="Increase by 5%"
-                                        >
-                                            <ChevronRight className="w-3 h-3" />
-                                        </button>
-                                        <FormattedNumberInput
-                                            value={reinvestmentPercentage}
-                                            onChange={(e) => {
-                                                let val = parseFloat(e.target.value.replace(/,/g, ''));
-                                                if (isNaN(val)) val = 0;
-                                                if (val < 0) val = 0;
-                                                if (val > 100) val = 100;
-                                                setReinvestmentPercentage(val);
-                                                handleClear();
-                                            }}
-                                            decimals={0}
-                                            className="bg-neutral-900 border border-neutral-700 rounded-md text-white text-[11px] h-6 focus:outline-none focus:border-emerald-500 w-12 shrink-0 font-mono text-center"
-                                        />
-                                    </div>
-
-                                    {/* Payout / Pocketing Toggle Tablet Button (when deposit) */}
-                                    {leverageAsset === 'deposit' && (
-                                        <div className="flex bg-neutral-900/90 rounded-md p-0.5 ring-1 ring-neutral-700/60 shrink-0">
-                                            <button
-                                                type="button"
-                                                onClick={() => {
-                                                    if (depositPayoutTiming !== 'maturity') {
-                                                        setDepositPayoutTiming('maturity');
-                                                        handleClear();
-                                                    }
-                                                }}
-                                                className={`px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider rounded transition-all ${depositPayoutTiming === 'maturity' ? 'bg-emerald-600/25 text-emerald-400 ring-1 ring-emerald-500/40' : 'text-neutral-500 hover:text-neutral-300'}`}
-                                                title="Pocket profit at the end of each contract term / round"
-                                            >
-                                                End of Term
-                                            </button>
-                                            <button
-                                                type="button"
-                                                onClick={() => {
-                                                    if (depositPayoutTiming !== 'compounding') {
-                                                        setDepositPayoutTiming('compounding');
-                                                        handleClear();
-                                                    }
-                                                }}
-                                                className={`px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider rounded transition-all ${depositPayoutTiming === 'compounding' ? 'bg-emerald-600/25 text-emerald-400 ring-1 ring-emerald-500/40' : 'text-neutral-500 hover:text-neutral-300'}`}
-                                                title="Pocket profit on each compounding period (e.g. daily/monthly)"
-                                            >
-                                                Compounding
-                                            </button>
-                                        </div>
-                                    )}
-                                </div>
-                            ) : (
-                                <div className="space-y-1.5 mt-1">
-                                    <div className="flex justify-between items-center gap-2">
-                                        {/* Sub-toggle between Reinvest Amount and Deduction */}
-                                        <div className="flex bg-neutral-900/90 rounded-md p-0.5 ring-1 ring-neutral-700/60 shrink-0">
-                                            <button
-                                                type="button"
-                                                onClick={() => {
-                                                    if (reinvestmentFixedSubMode !== 'reinvest') {
-                                                        setReinvestmentFixedSubMode('reinvest');
-                                                        handleClear();
-                                                    }
-                                                }}
-                                                className={`px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider rounded transition-all ${reinvestmentFixedSubMode === 'reinvest' ? 'bg-emerald-600/25 text-emerald-400 ring-1 ring-emerald-500/40' : 'text-neutral-500 hover:text-neutral-300'}`}
-                                            >
-                                                Reinvest Amount
-                                            </button>
-                                            <button
-                                                type="button"
-                                                onClick={() => {
-                                                    if (reinvestmentFixedSubMode !== 'deduction') {
-                                                        setReinvestmentFixedSubMode('deduction');
-                                                        handleClear();
-                                                    }
-                                                }}
-                                                className={`px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider rounded transition-all ${reinvestmentFixedSubMode === 'deduction' ? 'bg-emerald-600/25 text-emerald-400 ring-1 ring-emerald-500/40' : 'text-neutral-500 hover:text-neutral-300'}`}
-                                            >
-                                                Deduction
-                                            </button>
-                                        </div>
-
-                                        {/* Payout / Pocketing Toggle Tablet Button (when deposit) */}
+                                            {reinvestmentFixedSubMode === 'reinvest'
+                                                ? (leverageAsset === 'deposit' ? (depositPayoutTiming === 'maturity' ? 'Reinvest / Term' : 'Reinvest / Period') : 'Reinvest / Round')
+                                                : (leverageAsset === 'deposit' ? (depositPayoutTiming === 'maturity' ? 'Deduct / Term' : 'Deduct / Period') : 'Deduct / Round')}
+                                        </label>
                                         {leverageAsset === 'deposit' && (
-                                            <div className="flex bg-neutral-900/90 rounded-md p-0.5 ring-1 ring-neutral-700/60 shrink-0">
-                                                <button
-                                                    type="button"
-                                                    onClick={() => {
-                                                        if (depositPayoutTiming !== 'maturity') {
-                                                            setDepositPayoutTiming('maturity');
-                                                            handleClear();
-                                                        }
-                                                    }}
-                                                    className={`px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider rounded transition-all ${depositPayoutTiming === 'maturity' ? 'bg-emerald-600/25 text-emerald-400 ring-1 ring-emerald-500/40' : 'text-neutral-500 hover:text-neutral-300'}`}
-                                                    title="Pocket profit at the end of each contract term / round"
-                                                >
-                                                    End of Term
-                                                </button>
-                                                <button
-                                                    type="button"
-                                                    onClick={() => {
-                                                        if (depositPayoutTiming !== 'compounding') {
-                                                            setDepositPayoutTiming('compounding');
-                                                            handleClear();
-                                                        }
-                                                    }}
-                                                    className={`px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider rounded transition-all ${depositPayoutTiming === 'compounding' ? 'bg-emerald-600/25 text-emerald-400 ring-1 ring-emerald-500/40' : 'text-neutral-500 hover:text-neutral-300'}`}
-                                                    title="Pocket profit on each compounding period (e.g. daily/monthly)"
-                                                >
-                                                    Compounding
-                                                </button>
-                                            </div>
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    setDepositPayoutTiming(prev => prev === 'maturity' ? 'compounding' : 'maturity');
+                                                    handleClear();
+                                                }}
+                                                className={`px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-wider rounded border transition-all whitespace-nowrap shrink-0 ${depositPayoutTiming === 'compounding' ? 'bg-emerald-600/25 border-emerald-500/40 text-emerald-400' : 'bg-neutral-900 border-neutral-700 text-neutral-400 hover:text-white'}`}
+                                                title={depositPayoutTiming === 'maturity' ? 'Payout at End of Term (click for Each Compounding Period)' : 'Payout on Each Compounding Period (click for End of Term)'}
+                                            >
+                                                {depositPayoutTiming === 'maturity' ? 'End of Term' : 'Compounding'}
+                                            </button>
                                         )}
                                     </div>
-
                                     {reinvestmentFixedSubMode === 'reinvest' ? (
-                                        <div className="flex flex-col gap-1">
-                                            <div className="flex flex-col">
-                                                <label 
-                                                    onClick={focusReinvestFixed}
-                                                    className="text-[9px] uppercase tracking-wider text-neutral-500 font-bold mb-1 cursor-pointer hover:text-emerald-400 transition-colors select-none"
-                                                >
-                                                    {leverageAsset === 'deposit' ? (depositPayoutTiming === 'maturity' ? 'Reinvestment / Term' : 'Reinvestment / Period') : 'Reinvestment / Round'}
-                                                </label>
-                                                <FormattedNumberInput
-                                                    ref={reinvestFixedRef}
-                                                    value={reinvestmentFixedAmount}
-                                                    onChange={(e) => {
-                                                        const val = parseFloat(e.target.value.replace(/,/g, ''));
-                                                        setReinvestmentFixedAmount(isNaN(val) ? 0 : Math.max(0, val));
-                                                        handleClear();
-                                                    }}
-                                                    decimals={2}
-                                                    className="bg-neutral-900 border border-neutral-700 rounded-md text-white text-[11px] p-1.5 focus:outline-none focus:border-emerald-500 w-full font-mono text-right"
-                                                />
-                                            </div>
-                                        </div>
+                                        <FormattedNumberInput
+                                            ref={reinvestFixedRef}
+                                            value={reinvestmentFixedAmount}
+                                            onChange={(e) => {
+                                                const val = parseFloat(e.target.value.replace(/,/g, ''));
+                                                setReinvestmentFixedAmount(isNaN(val) ? 0 : Math.max(0, val));
+                                                handleClear();
+                                            }}
+                                            decimals={2}
+                                            className="bg-neutral-900 border border-neutral-700 rounded-md text-white text-[11px] p-1.5 focus:outline-none focus:border-emerald-500 w-36 shrink-0 font-mono text-right"
+                                        />
                                     ) : (
-                                        <div className="flex flex-col gap-1">
-                                            <div className="flex flex-col">
-                                                <label 
-                                                    onClick={focusReinvestDeduction}
-                                                    className="text-[9px] uppercase tracking-wider text-neutral-500 font-bold mb-1 cursor-pointer hover:text-emerald-400 transition-colors select-none"
-                                                >
-                                                    {leverageAsset === 'deposit' ? (depositPayoutTiming === 'maturity' ? 'Deduction / Term (Pocketed)' : 'Deduction / Period (Pocketed)') : 'Deduction / Round (Pocketed)'}
-                                                </label>
-                                                <FormattedNumberInput
-                                                    ref={reinvestDeductionRef}
-                                                    value={reinvestmentDeduction}
-                                                    onChange={(e) => {
-                                                        const val = parseFloat(e.target.value.replace(/,/g, ''));
-                                                        setReinvestmentDeduction(isNaN(val) ? 0 : Math.max(0, val));
-                                                        handleClear();
-                                                    }}
-                                                    decimals={2}
-                                                    className="bg-neutral-900 border border-neutral-700 rounded-md text-white text-[11px] p-1.5 focus:outline-none focus:border-emerald-500 w-full font-mono text-right"
-                                                />
-                                            </div>
-                                        </div>
+                                        <FormattedNumberInput
+                                            ref={reinvestDeductionRef}
+                                            value={reinvestmentDeduction}
+                                            onChange={(e) => {
+                                                const val = parseFloat(e.target.value.replace(/,/g, ''));
+                                                setReinvestmentDeduction(isNaN(val) ? 0 : Math.max(0, val));
+                                                handleClear();
+                                            }}
+                                            decimals={2}
+                                            className="bg-neutral-900 border border-neutral-700 rounded-md text-white text-[11px] p-1.5 focus:outline-none focus:border-emerald-500 w-36 shrink-0 font-mono text-right"
+                                        />
                                     )}
                                 </div>
                             )}
@@ -1856,7 +1913,19 @@ const FxCompare = ({ toggleHelp, toggleSettings, tbillBrokerageRate }) => {
                                                 <div className="flex justify-between"><span className="text-[9px] text-neutral-500 uppercase">Borrowed</span><span className="text-[10px] text-white font-mono">{formatCurrency(budget)}</span></div>
                                                 <div className="flex justify-between"><span className="text-[9px] text-neutral-500 uppercase">Rate</span><span className="text-[10px] text-white font-mono">{loanRate}%</span></div>
                                                 <div className="flex justify-between"><span className="text-[9px] text-neutral-500 uppercase">Per Period</span><span className="text-[10px] text-neutral-400 font-mono">{formatCurrency(leverageResult.loanResult.monthlyPayment)}</span></div>
+                                                {(leverageResult.loanResult.extraPayment || 0) > 0 && (
+                                                    <>
+                                                        <div className="flex justify-between"><span className="text-[9px] text-cyan-400/90 uppercase font-bold">Extra Pmt</span><span className="text-[10px] text-cyan-400 font-mono font-bold">+{formatCurrency(leverageResult.loanResult.extraPayment)}</span></div>
+                                                        <div className="flex justify-between"><span className="text-[9px] text-neutral-400 uppercase">Total Pmt</span><span className="text-[10px] text-white font-mono font-bold">{formatCurrency(leverageResult.loanResult.totalPeriodicPayment)}</span></div>
+                                                        {leverageResult.loanResult.periodsSaved > 0 && (
+                                                            <div className="flex justify-between"><span className="text-[9px] text-emerald-400/90 uppercase">Payoff</span><span className="text-[10px] text-emerald-400 font-mono font-bold">{leverageResult.loanResult.payoffPeriods}/{leverageResult.loanResult.originalPeriods}</span></div>
+                                                        )}
+                                                    </>
+                                                )}
                                                 <div className="flex justify-between pt-1 border-t border-neutral-700/50"><span className="text-[9px] text-neutral-500 uppercase">Total Interest</span><span className="text-[10px] font-bold font-mono text-red-400">-{formatCurrency(leverageResult.loanResult.totalInterest)}</span></div>
+                                                {(leverageResult.loanResult.interestSaved || 0) > 0 && (
+                                                    <div className="flex justify-between"><span className="text-[9px] text-emerald-400/90 uppercase font-bold">Int. Saved</span><span className="text-[10px] text-emerald-400 font-mono font-bold">+{formatCurrency(leverageResult.loanResult.interestSaved)}</span></div>
+                                                )}
                                                 <div className="flex justify-between"><span className="text-[9px] text-neutral-500 uppercase">Total Repayment</span><span className="text-[10px] text-red-400 font-black font-mono">{formatCurrency(leverageResult.loanResult.totalPayment)}</span></div>
                                             </div>
                                         </div>

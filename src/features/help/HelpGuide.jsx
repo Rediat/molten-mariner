@@ -314,8 +314,9 @@ const HelpGuide = ({ activeTab = 'tvm' }) => {
                 onToggle={handleToggle}
             >
                 <p>
-                    Calculate loan payments, total interest, and generate complete amortization schedules.
-                    Track your outstanding balance at any point using dates or payment count.
+                    Calculate loan payments, total interest, accelerated payoffs with extra periodic payments,
+                    and complete amortization schedules. Track your outstanding balance at any point using dates
+                    or payment count.
                 </p>
 
                 <div className="pt-2">
@@ -324,36 +325,38 @@ const HelpGuide = ({ activeTab = 'tvm' }) => {
                         { name: 'Loan Amount', description: 'The principal amount being borrowed' },
                         { name: 'Interest Rate', description: 'Annual interest rate as a percentage' },
                         { name: 'Loan Term', description: 'Length of the loan in years' },
-                        { name: 'Frequency', description: 'Payment frequency (monthly, bi-weekly, etc.)' }
+                        { name: 'Extra / Total Payment', description: 'Use the inline EXTRA / TOTAL toggle next to the label to either enter an extra principal amount added on top of each regular payment (Extra Payment) or enter your desired total periodic payment to automatically compute the extra portion above the regular payment (Total Payment). Switching modes converts the value automatically, and the sublabel shows live regular, extra, or total previews.' },
+                        { name: 'Frequency', description: 'Payment frequency (monthly, bi-weekly, etc.) selected in the top-right header' }
                     ]} />
                 </div>
 
                 <div className="pt-2">
-                    <p className="font-bold text-white text-xs uppercase tracking-wider mb-2">Date Mode & Shortcuts:</p>
+                    <p className="font-bold text-white text-xs uppercase tracking-wider mb-2">Payment Tracking & Shortcuts:</p>
                     <FieldList fields={[
-                        { name: 'Date Mode', description: 'Enter start date and future date to calculate payments made and outstanding balance' },
+                        { name: 'DATES / COUNT Header Toggle', description: 'Toggle between Calendar Dates and Manual Count using the pill button at the top-right header next to the Info icon' },
+                        { name: 'DATES Mode', description: 'Enter Start Date and Future Date to calculate payments made and outstanding balance' },
                         { name: 'Today Button', description: 'Instantly sets the Start Date to the current calendar date' },
                         { name: 'Maturity Button', description: 'Instantly sets the Future Date to the loan\'s end date (Start Date + Term)' },
-                        { name: 'Manual Mode', description: 'Directly enter the number of payments already made' }
+                        { name: 'COUNT Mode', description: 'Directly enter the number of payments already made' }
                     ]} />
                 </div>
 
                 <div className="pt-2">
                     <p className="font-bold text-white text-xs uppercase tracking-wider mb-2">Results:</p>
                     <ul className="space-y-1 text-xs">
-                        <li>• <strong>Periodic Payment:</strong> The periodic installment amount required.</li>
-                        <li>• <strong>Total Interest:</strong> Total interest paid over the life of the loan.</li>
+                        <li>• <strong>Periodic / Total Periodic Payment:</strong> The required periodic installment. When an extra payment is active, displays the total periodic payment along with a <em>Reg + Extra</em> breakdown.</li>
+                        <li>• <strong>Total Interest & Savings:</strong> Total interest paid over the life of the loan, plus an emerald <em>Saved</em> amount whenever extra payments reduce interest.</li>
                         <li>• <strong>Total Cost:</strong> Total principal plus interest paid.</li>
-                        <li>• <strong>Periods (Paid / Left):</strong> Shows the number of payments made to date and the remaining periods left on the loan in a slash format (`Paid / Left`).</li>
+                        <li>• <strong>Periods (Paid / Left) & Time Saved:</strong> Shows payments made vs remaining periods until actual payoff (`Paid / Left`), plus total time or periods saved when paid off early.</li>
                         <li>• <strong>Interest Paid to Date:</strong> Total interest paid up to the selected tracking period/date (only shown if payments made &gt; 0).</li>
-                        <li>• <strong>Principal Paid to Date:</strong> Total principal paid up to the selected tracking period/date (only shown if payments made &gt; 0).</li>
+                        <li>• <strong>Principal Paid to Date:</strong> Total principal paid (including extra principal) up to the selected tracking period/date (only shown if payments made &gt; 0).</li>
                         <li>• <strong>Interest to Pay Forward:</strong> The remaining interest yet to be paid over the rest of the loan term (only shown if payments made &gt; 0).</li>
-                        <li>• <strong>Outstanding Balance:</strong> The remaining principal amount yet to be paid at the selected future date.</li>
+                        <li>• <strong>Outstanding Balance:</strong> The remaining principal amount yet to be paid at the selected future date or payment count.</li>
                     </ul>
                 </div>
 
                 <InfoBox type="tip">
-                    <strong>Premium Results & Copy in Words:</strong> The Results box features a premium emerald gradient theme. Next to **Total Interest**, **Total Cost**, **Periodic Payment**, **Interest Paid to Date**, **Principal Paid to Date**, **Interest to Pay Forward**, and **Outstanding Balance**, you can click the copy icon to instantly convert that currency amount into formal English words and copy it to your clipboard.
+                    <strong>Scrollable Results & Copy in Words:</strong> The Results box scrolls smoothly together with the input fields while keeping the action buttons pinned at the bottom. Click the copy icon next to any result amount to convert it into formal English words and copy it to your clipboard.
                 </InfoBox>
 
                 <InfoBox type="note">
@@ -362,7 +365,8 @@ const HelpGuide = ({ activeTab = 'tvm' }) => {
 
                 <InfoBox type="tip">
                     <strong>Amortization Schedule:</strong> Click "View Schedule" to see a complete breakdown
-                    of each payment showing interest, principal, and remaining balance. Export to PDF or CSV!
+                    of each payment showing interest, principal, remaining balance, and (when extra payments are active)
+                    a dedicated <strong>Extra</strong> principal column ending at the accelerated payoff period. Export to CSV, Excel, or PDF!
                 </InfoBox>
 
                 <InfoBox type="formula">
@@ -935,12 +939,13 @@ const HelpGuide = ({ activeTab = 'tvm' }) => {
                                 <ul className="list-disc pl-5 mt-1 space-y-1 text-neutral-400 text-[11px]">
                                     <li><strong>T-Bill:</strong> Compares loan cost against a realistic bi-weekly rolling T-Bill reinvestment strategy following the bi-weekly NBE schedule.</li>
                                     <li><strong>Deposits:</strong> Compares loan cost against retail bank time deposits. Defaults to <strong>Full Term</strong> (a single unified deposit contract spanning the entire loan horizon, e.g. 7 Years), or selectable rolling tenures: <strong>1 Year</strong> (365-day banking year), <strong>6 Months</strong> (182d), or <strong>3 Months</strong> (91d).</li>
+                                    <li><strong>Loan Extra / Total Payment (Deposits):</strong> When Time Deposits is selected, add extra periodic principal payments to the loan using the inline <strong>EXTRA / TOTAL</strong> toggle (enter the extra amount directly or set a target total periodic payment to compute the extra amount above the regular loan installment). Extra payments pay off the loan early and reduce total loan interest while the deposit continues running for the full <strong>Term (YR)</strong>, increasing Net Arbitrage Profit and lowering the Break-even Deposit Rate.</li>
                                     <li><strong>Deposit Interest & Tax Options:</strong> When Time Deposits is selected, customize the interest structure with <strong>Simple</strong> vs <strong>Compounding</strong> interest, <strong>Compounds</strong> frequency (from At Maturity to Daily), and a <strong>Deduction (%)</strong> rate.</li>
-                                    <li><strong>Reinvestment Strategy & Compact Controls:</strong> Configure how returns are handled with a space-saving minimized slider and inline controls:
+                                    <li><strong>Reinvestment Strategy & Compact Controls:</strong> Configure how returns are handled with space-saving single-row inline controls:
                                         <ul className="list-disc pl-5 mt-1 space-y-1 text-neutral-400 text-[10px]">
-                                            <li><strong>% Rate:</strong> Specify a percentage (0% to 100%) of profit to reinvest using the compact stepping slider.</li>
-                                            <li><strong>Fixed Amount:</strong> Provides a dedicated toggle between <em>Reinvest Amount</em> (fixed target reinvested) and <em>Deduction</em> (fixed cash pocketed from 100% profit).</li>
-                                            <li><strong>Payout / Pocketing Timing Toggle:</strong> Choose when profit pocketing and deductions are settled via the inline tablet toggle button:
+                                            <li><strong>% Rate:</strong> Specify a percentage (0% to 100%) of profit to reinvest using the compact 5% step buttons (<strong>&lt;</strong> / <strong>&gt;</strong>) or direct numeric input.</li>
+                                            <li><strong>Fixed:</strong> Provides a dedicated toggle between <em>Reinvest</em> (fixed target reinvested) and <em>Deduct</em> (fixed cash pocketed from 100% profit).</li>
+                                            <li><strong>Payout / Pocketing Timing Toggle:</strong> Choose when profit pocketing and deductions are settled via the inline pill button:
                                                 <ul className="list-disc pl-4 mt-0.5 space-y-0.5">
                                                     <li><em>End of Term (Default):</em> Profit pocketing or withdrawals occur only at contract round maturity (annually for 1Y, semi-annually for 6M, quarterly for 3M, or at the end of the loan for Full Term), allowing interest to compound uninterrupted during the term.</li>
                                                     <li><em>Compounding:</em> Profit pocketing or deductions are extracted on every compounding period (e.g. daily or monthly), with only the retained profit compounding forward.</li>
@@ -980,7 +985,8 @@ const HelpGuide = ({ activeTab = 'tvm' }) => {
                         { name: 'Currency / Asset', description: 'Choose between 20+ Foreign Currencies, 8 Metals/Commodities (Gold, Silver, Platinum, Copper, Tin, Zinc, Lead, Nickel), or Bitcoin (Crypto). Hidden in Leverage Mode.' },
                         { name: 'Tenure Strategy', description: '(Rolling & Leverage Modes) For T-Bills, choose whether to roll 28D, 91D, 182D, or 364D bills. For Deposits in Leverage Mode, defaults to Full Term (entire loan horizon), or choose 1 Year (365d), 6 Months (182d), or 3 Months (91d).' },
                         { name: 'Loan Rate & Term', description: '(Leverage Mode only) Annual interest rate and duration of the loan in years.' },
-                        { name: 'Reinvestment Strategy & Payout Timing', description: '(Leverage Mode only) Choose between % Rate (compact slider) and Fixed Amount (Reinvest vs Deduction). For Deposits, toggle Payout Timing between "End of Term" (withdrawals at round maturity) and "Compounding" (withdrawals at each compounding period).' },
+                        { name: 'Extra / Total Payment', description: '(Leverage Deposit only) Optional extra periodic payment toward the loan principal. Toggle between Extra Payment and Total Payment with live regular/extra/total previews; the deposit still runs for the full Term (YR).' },
+                        { name: 'Reinvestment Strategy & Payout Timing', description: '(Leverage Mode only) Choose between % Rate (compact < / > steppers and direct input) and Fixed (Reinvest vs Deduct). For Deposits, click the inline payout pill to switch between "End of Term" and "Compounding".' },
                         { name: 'Rate Source', description: '(Deposit & Compare All Modes) Select whether to use unofficial parallel (Black) market rates or official bank exchange rates.' },
                         { name: 'Deposit Settings', description: '(Leverage Deposit only) Configure Interest Type (Simple vs Compounding), Compounds frequency, and Deduction (%) rate.' }
                     ]} />
@@ -991,7 +997,8 @@ const HelpGuide = ({ activeTab = 'tvm' }) => {
                     <FieldList fields={[
                         { name: 'Winner Badge', description: 'Identifies which strategy (T-Bill or Asset) yielded higher profit over the horizon' },
                         { name: 'End Value', description: 'The final ETB value received (compounded in Rolling mode). In Leverage mode, this includes the final matured investment balance plus all accumulated pocketed cash.' },
-                        { name: 'Break-even Rate', description: 'The critical rate where strategies yield zero net advantage. In Rolling mode, it shows the asset price required to match T-Bills; in Leverage mode, it shows the T-Bill yield required to cover loan costs.' },
+                        { name: 'Break-even Rate', description: 'The critical rate where strategies yield zero net advantage. In Rolling mode, it shows the asset price required to match T-Bills; in Leverage mode, it shows the T-Bill or Deposit rate required to cover total loan repayment (automatically lowered when extra loan payments save interest).' },
+                        { name: 'Loan Cost & Accelerated Payoff', description: '(Leverage Mode) Shows regular periodic payment, total interest, and total repayment. When extra loan payments are applied in Deposit leverage, also displays Extra Pmt, Total Pmt, accelerated Payoff periods, and Interest Saved (and includes them in CSV, Excel, and PDF exports).' },
                         { name: 'Strategy Breakdown', description: 'A detailed log showing the Auction Date, Maturity, Yield, Quantity, Profit (Net Interest for Deposits), and Leftover Cash for every reinvestment round. Displays the exact breakdown of Reinvested, Deduction, and Pocketed cash. If a Deduction is applied to Deposits, it also breaks down each round\'s Gross Interest and Tax Paid.' }
                     ]} />
                 </div>

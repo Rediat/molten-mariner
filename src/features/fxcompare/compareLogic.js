@@ -512,8 +512,9 @@ function getLeverageFinalValue(budget, yieldAnnual, loanYears, brokerageRate, se
     return currentCash + totalWithdrawn;
 }
 
-export function findBreakEvenTbillRate(budget, loanRate, loanYears, loanFrequency, brokerageRate, selectedTenure, leverageAsset = 'tbill', reinvestmentPercentage = 100, depositInterestType = 'compounding', depositCompoundingFreq = 0, depositTaxRate = 0, reinvestmentType = 'percentage', reinvestmentFixedAmount = 0, reinvestmentDeduction = 0, reinvestmentFixedSubMode = 'reinvest', depositPayoutTiming = 'maturity') {
-    const loanResult = calculateLoan(budget, loanRate, loanYears, 0, loanFrequency);
+export function findBreakEvenTbillRate(budget, loanRate, loanYears, loanFrequency, brokerageRate, selectedTenure, leverageAsset = 'tbill', reinvestmentPercentage = 100, depositInterestType = 'compounding', depositCompoundingFreq = 0, depositTaxRate = 0, reinvestmentType = 'percentage', reinvestmentFixedAmount = 0, reinvestmentDeduction = 0, reinvestmentFixedSubMode = 'reinvest', depositPayoutTiming = 'maturity', loanExtraPayment = 0) {
+    const effectiveExtraPayment = leverageAsset === 'deposit' ? Math.max(0, loanExtraPayment || 0) : 0;
+    const loanResult = calculateLoan(budget, loanRate, loanYears, 0, loanFrequency, effectiveExtraPayment);
     const targetValue = loanResult.totalPayment;
     
     let low = 0;
@@ -533,7 +534,7 @@ export function findBreakEvenTbillRate(budget, loanRate, loanYears, loanFrequenc
     return breakEven;
 }
 
-export function compareLeverageReturns(budget, loanRate, loanYears, loanFrequency, customTbillRate, brokerageRate, selectedTenure, leverageAsset = 'tbill', reinvestmentPercentage = 100, depositInterestType = 'compounding', depositCompoundingFreq = 0, depositTaxRate = 0, reinvestmentType = 'percentage', reinvestmentFixedAmount = 0, reinvestmentDeduction = 0, reinvestmentFixedSubMode = 'reinvest', depositPayoutTiming = 'maturity') {
+export function compareLeverageReturns(budget, loanRate, loanYears, loanFrequency, customTbillRate, brokerageRate, selectedTenure, leverageAsset = 'tbill', reinvestmentPercentage = 100, depositInterestType = 'compounding', depositCompoundingFreq = 0, depositTaxRate = 0, reinvestmentType = 'percentage', reinvestmentFixedAmount = 0, reinvestmentDeduction = 0, reinvestmentFixedSubMode = 'reinvest', depositPayoutTiming = 'maturity', loanExtraPayment = 0) {
     const UNIT_FV = 5000;
     const yieldAnnual = customTbillRate;
 
@@ -542,7 +543,8 @@ export function compareLeverageReturns(budget, loanRate, loanYears, loanFrequenc
     }
 
     // 1. Loan Calculation
-    const loanResult = calculateLoan(budget, loanRate, loanYears, 0, loanFrequency);
+    const effectiveExtraPayment = leverageAsset === 'deposit' ? Math.max(0, loanExtraPayment || 0) : 0;
+    const loanResult = calculateLoan(budget, loanRate, loanYears, 0, loanFrequency, effectiveExtraPayment);
     
     // 2. Future Rolling T-Bill Simulation
     const startDate = new Date(2026, 3, 29); // Base simulation on current date (Apr 29, 2026)
@@ -780,7 +782,7 @@ export function compareLeverageReturns(budget, loanRate, loanYears, loanFrequenc
     const netProfit = tbillFinalValue - loanResult.totalPayment;
     const isProfitable = netProfit > 0;
 
-    const breakEvenTbillRate = findBreakEvenTbillRate(budget, loanRate, loanYears, loanFrequency, brokerageRate, selectedTenure, leverageAsset, reinvestmentPercentage, depositInterestType, depositCompoundingFreq, depositTaxRate, reinvestmentType, reinvestmentFixedAmount, reinvestmentDeduction, reinvestmentFixedSubMode, depositPayoutTiming);
+    const breakEvenTbillRate = findBreakEvenTbillRate(budget, loanRate, loanYears, loanFrequency, brokerageRate, selectedTenure, leverageAsset, reinvestmentPercentage, depositInterestType, depositCompoundingFreq, depositTaxRate, reinvestmentType, reinvestmentFixedAmount, reinvestmentDeduction, reinvestmentFixedSubMode, depositPayoutTiming, effectiveExtraPayment);
 
     // Calculate actual days from simulation start to final maturity
     const finalMaturityDate = new Date(lastRound.maturityDate.split('-')[0], lastRound.maturityDate.split('-')[1]-1, lastRound.maturityDate.split('-')[2]);
