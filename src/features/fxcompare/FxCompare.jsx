@@ -115,7 +115,7 @@ const FxCompare = ({ toggleHelp, toggleSettings, tbillBrokerageRate }) => {
     const [resultData, setResultData] = useState(null);
     const [showExplanation, setShowExplanation] = useState(false);
     const [mode, setMode] = useState('leverage'); // 'leverage' or 'rolling' or 'single' or 'deposit'
-    const [selectedTenure, setSelectedTenure] = useState('full');
+    const [selectedTenure, setSelectedTenure] = useState(365);
     const [rollingResult, setRollingResult] = useState(null);
     const [leverageResult, setLeverageResult] = useState(null);
     const [depositCompareResult, setDepositCompareResult] = useState(null);
@@ -157,12 +157,12 @@ const FxCompare = ({ toggleHelp, toggleSettings, tbillBrokerageRate }) => {
         handleClear();
     };
 
-    const [loanRate, setLoanRate] = useState(12.5);
+    const [loanRate, setLoanRate] = useState(12.6);
     const [loanYears, setLoanYears] = useState(7);
     const [loanFrequency, setLoanFrequency] = useState(12);
     const [loanExtraMode, setLoanExtraMode] = useState('extra'); // 'extra' | 'total'
     const [loanExtraPaymentInput, setLoanExtraPaymentInput] = useState(0);
-    const [customTbillRate, setCustomTbillRate] = useState(25);
+    const [customTbillRate, setCustomTbillRate] = useState(40);
     const [expandedRounds, setExpandedRounds] = useState(false);
     const [auctionSearch, setAuctionSearch] = useState('');
     const [currencySearch, setCurrencySearch] = useState('');
@@ -177,7 +177,7 @@ const FxCompare = ({ toggleHelp, toggleSettings, tbillBrokerageRate }) => {
     const [reinvestmentDeduction, setReinvestmentDeduction] = useState(0);
     const [leverageAsset, setLeverageAsset] = useState('deposit'); // Default to deposit
     const [depositInterestType, setDepositInterestType] = useState('compounding'); // 'compounding' or 'simple'
-    const [depositCompoundingFreq, setDepositCompoundingFreq] = useState(0); // 0 = At Maturity
+    const [depositCompoundingFreq, setDepositCompoundingFreq] = useState(365); // 365 = Daily
     const [depositTaxRate, setDepositTaxRate] = useState(10);
     const [depositPayoutTiming, setDepositPayoutTiming] = useState('maturity'); // 'maturity' | 'compounding'
     
@@ -680,7 +680,7 @@ const FxCompare = ({ toggleHelp, toggleSettings, tbillBrokerageRate }) => {
                         onClick={() => {
                             setMode('leverage');
                             if (leverageAsset === 'deposit') {
-                                setSelectedTenure('full');
+                                setSelectedTenure(365);
                             } else {
                                 setSelectedTenure(364);
                             }
@@ -1410,8 +1410,8 @@ const FxCompare = ({ toggleHelp, toggleSettings, tbillBrokerageRate }) => {
                                         onClick={() => {
                                             if (leverageAsset !== 'deposit') {
                                                 setLeverageAsset('deposit');
-                                                setCustomTbillRate(25);
-                                                setSelectedTenure('full');
+                                                setCustomTbillRate(40);
+                                                setSelectedTenure(365);
                                                 handleClear();
                                             }
                                         }}
