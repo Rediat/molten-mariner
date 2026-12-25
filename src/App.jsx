@@ -20,6 +20,7 @@ import RideFareCalculator from './features/transport/RideFareCalculator';
 import FxCompare from './features/fxcompare/FxCompare';
 import TaxCalculator from './features/tax/TaxCalculator';
 import TimeZoneConverter from './features/timezone/TimeZoneConverter';
+import SaccoProjection from './features/sacco/SaccoProjection';
 import { Analytics } from "@vercel/analytics/react";
 import { initGlobalClipboard } from './utils/clipboard';
 
@@ -37,6 +38,7 @@ const TAB_TO_SETTING = {
     tbill: 'showTBill',
     tax: 'showTax',
     fxcompare: 'showFxCompare',
+    sacco: 'showSacco',
     inflation: 'showInflation',
     history: 'showHistory'
 };
@@ -44,7 +46,7 @@ const TAB_TO_SETTING = {
 function AppContent() {
     const { settings } = useSettings();
     const [activeTab, setActiveTab] = useState(() => {
-        const tabOrder = settings.tabOrder || ['tvm', 'goal', 'loan', 'tax', 'pension', 'tbill', 'fxcompare', 'inflation', 'transport', 'flow', 'bond', 'timezone', 'rates', 'history'];
+        const tabOrder = settings.tabOrder || ['tvm', 'goal', 'loan', 'tax', 'pension', 'tbill', 'fxcompare', 'sacco', 'inflation', 'transport', 'flow', 'bond', 'timezone', 'rates', 'history'];
         const firstEnabled = tabOrder.find(id => settings[TAB_TO_SETTING[id]]);
         return firstEnabled || 'tvm';
     });
@@ -62,7 +64,7 @@ function AppContent() {
     useEffect(() => {
         const settingKey = TAB_TO_SETTING[activeTab];
         if (settingKey && !settings[settingKey]) {
-            const tabOrder = settings.tabOrder || ['tvm', 'goal', 'loan', 'tax', 'pension', 'tbill', 'fxcompare', 'inflation', 'transport', 'flow', 'bond', 'timezone', 'rates', 'history'];
+            const tabOrder = settings.tabOrder || ['tvm', 'goal', 'loan', 'tax', 'pension', 'tbill', 'fxcompare', 'sacco', 'inflation', 'transport', 'flow', 'bond', 'timezone', 'rates', 'history'];
             const firstEnabled = tabOrder.find(id => settings[TAB_TO_SETTING[id]]);
             if (firstEnabled) {
                 setActiveTab(firstEnabled);
@@ -162,6 +164,9 @@ function AppContent() {
             </div>
             <div className={activeTab === 'fxcompare' ? 'block h-full' : 'hidden'}>
                 <FxCompare toggleHelp={toggleHelp} toggleSettings={toggleSettings} tbillBrokerageRate={tbillBrokerageRate} />
+            </div>
+            <div className={activeTab === 'sacco' ? 'block h-full' : 'hidden'}>
+                <SaccoProjection toggleHelp={toggleHelp} toggleSettings={toggleSettings} />
             </div>
             <div className={activeTab === 'pension' ? 'block h-full' : 'hidden'}>
                 <PensionCalculator toggleHelp={toggleHelp} toggleSettings={toggleSettings} />

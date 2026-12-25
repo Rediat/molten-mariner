@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { X, Activity, FileText, Percent, History, Receipt, Calculator, CreditCard, Target, ChevronUp, ChevronDown, Wallet, TrendingUp, Car, ArrowRightLeft, Landmark, Globe } from 'lucide-react';
+import { X, Activity, FileText, Percent, History, Receipt, Calculator, CreditCard, Target, ChevronUp, ChevronDown, Wallet, TrendingUp, Car, ArrowRightLeft, Landmark, Globe, PiggyBank } from 'lucide-react';
 import { useSettings } from '../context/SettingsContext';
 
 const MIN_TABS = 1;
@@ -17,6 +17,7 @@ const TAB_CONFIG = {
     rates: { key: 'showRates', label: 'Rate Converter', icon: Percent },
     tbill: { key: 'showTBill', label: 'T-Bill', icon: Receipt },
     fxcompare: { key: 'showFxCompare', label: 'FX Compare', icon: ArrowRightLeft },
+    sacco: { key: 'showSacco', label: 'SACCO', icon: PiggyBank },
     goal: { key: 'showGoal', label: 'Goal Planner', icon: Target },
     inflation: { key: 'showInflation', label: 'Inflation', icon: TrendingUp },
     history: { key: 'showHistory', label: 'History', icon: History },
@@ -42,7 +43,7 @@ const SettingsModal = ({ isOpen, onClose }) => {
 
     if (!isOpen) return null;
 
-    const tabOrder = settings.tabOrder || ['tvm', 'goal', 'loan', 'tax', 'pension', 'tbill', 'fxcompare', 'inflation', 'transport', 'flow', 'bond', 'timezone', 'rates', 'history'];
+    const tabOrder = settings.tabOrder || ['tvm', 'goal', 'loan', 'tax', 'pension', 'tbill', 'fxcompare', 'sacco', 'inflation', 'transport', 'flow', 'bond', 'timezone', 'rates', 'history'];
     const orderedItems = tabOrder
         .filter(id => id !== 'history' && TAB_CONFIG[id]) // Exclude history and unknown tabs from normal order
         .map(id => ({ id, ...TAB_CONFIG[id] }));

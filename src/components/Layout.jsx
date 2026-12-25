@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Calculator, DollarSign, Activity, FileText, History, Percent, Target, HelpCircle, X, Receipt, Wallet, TrendingUp, Car, Map as MapIcon, ArrowRightLeft, Landmark, Globe } from 'lucide-react';
+import { Calculator, DollarSign, Activity, FileText, History, Percent, Target, HelpCircle, X, Receipt, Wallet, TrendingUp, Car, Map as MapIcon, ArrowRightLeft, Landmark, Globe, PiggyBank } from 'lucide-react';
 import HelpGuide from '../features/help/HelpGuide';
 import { useSettings } from '../context/SettingsContext';
 
@@ -19,12 +19,13 @@ const Layout = ({ children, activeTab, onTabChange, showHelp, onCloseHelp }) => 
         { id: 'rates', label: 'RATES', icon: Percent, settingKey: 'showRates' },
         { id: 'tbill', label: 'T-BILL', icon: Receipt, settingKey: 'showTBill' },
         { id: 'fxcompare', label: 'FX-VS', icon: ArrowRightLeft, settingKey: 'showFxCompare' },
+        { id: 'sacco', label: 'SACCO', icon: PiggyBank, settingKey: 'showSacco' },
         { id: 'inflation', label: 'INFL', icon: TrendingUp, settingKey: 'showInflation' },
         { id: 'history', label: 'HISTORY', icon: History, settingKey: 'showHistory' },
     ];
 
     // Get tab order from settings
-    const tabOrder = settings.tabOrder || ['tvm', 'goal', 'loan', 'tax', 'pension', 'inflation', 'tbill', 'fxcompare', 'transport', 'flow', 'bond', 'timezone', 'rates', 'history'];
+    const tabOrder = settings.tabOrder || ['tvm', 'goal', 'loan', 'tax', 'pension', 'inflation', 'tbill', 'fxcompare', 'sacco', 'transport', 'flow', 'bond', 'timezone', 'rates', 'history'];
 
     // Filter nav items based on settings and sort by tabOrder
     // History tab is always placed at the far right (last position)

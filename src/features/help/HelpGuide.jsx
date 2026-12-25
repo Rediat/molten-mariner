@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import {
     HelpCircle, Calculator, Target, DollarSign, Activity, FileText, Percent,
-    ChevronDown, ChevronUp, Book, Lightbulb, Hash, ArrowRight, History, Trash2, Receipt, Settings, Wallet, TrendingUp, Car, ArrowRightLeft, Landmark, Globe
+    ChevronDown, ChevronUp, Book, Lightbulb, Hash, ArrowRight, History, Trash2, Receipt, Settings, Wallet, TrendingUp, Car, ArrowRightLeft, Landmark, Globe, PiggyBank
 } from 'lucide-react';
 import { MIN_YEAR, MAX_YEAR, FORECAST_END } from '../inflation/data';
 
@@ -19,6 +19,7 @@ const TAB_TO_SECTION = {
     tbill: 'tbill',
     tax: 'tax',
     fxcompare: 'fxcompare',
+    sacco: 'sacco',
     transport: 'transport',
     history: 'history',
     sync: 'sync',
@@ -1501,6 +1502,63 @@ const HelpGuide = ({ activeTab = 'tvm' }) => {
                         </p>
                     </div>
                 </div>
+            </HelpSection>
+
+            {/* Yehulu SACCO Projection */}
+            <HelpSection
+                id="sacco"
+                title="Yehulu SACCO Projection"
+                icon={PiggyBank}
+                isOpen={openSection === 'sacco'}
+                onToggle={handleToggle}
+            >
+                <p>
+                    Models multi-account wealth growth across your <strong>Digital</strong>, <strong>Share</strong>, and <strong>Regular</strong> SACCO accounts, incorporating Ethiopian tax rules, standing daily sweeps, and Class F → A tier requirements.
+                </p>
+
+                <FieldList
+                    fields={[
+                        {
+                            name: 'Starting Digital / Share / Regular',
+                            description: 'Your initial balances in ETB. Starting Share and Starting Regular display live required-minimum badges (Req ≥X) based on your Starting Digital balance and selected APR class.'
+                        },
+                        {
+                            name: 'Monthly Deposit',
+                            description: 'Gross monthly deposit into your Digital account. The Net badge shows remaining cash after monthly standing sweeps (Monthly Deposit − Total Monthly Sweep).'
+                        },
+                        {
+                            name: 'Digital APR (%)',
+                            description: 'Nominal annual rate compounded daily, net of 10% withholding tax. Use the < and > arrows to cycle through Class F (25%) to Class A (50%) tiers, or type any custom rate.'
+                        },
+                        {
+                            name: 'Share Dividend (%)',
+                            description: 'Gross annual dividend rate on Shares. Net yield is automatically computed after 15% dividend tax (Proclamation No. 1395/2025).'
+                        },
+                        {
+                            name: 'Daily → Share / Daily → Regular',
+                            description: 'Standing daily deductions swept from Digital into Share (default 150 ETB/day = +4,500/mo) and Regular (default 100 ETB/day = +3,000/mo).'
+                        },
+                        {
+                            name: 'Time Horizon & Dividend Payout',
+                            description: 'Projection length (1–30 years) and whether net Share dividends are transferred to your Digital balance (default) or reinvested into Shares.'
+                        }
+                    ]}
+                />
+
+                <InfoBox type="formula">
+                    <strong>After-Tax Effective Rates:</strong><br />
+                    • <strong>Digital Net EAR:</strong> (1 + (APR × 0.90) / 365)<sup>365</sup> − 1<br />
+                    • <strong>Share Net Yield:</strong> Gross Dividend × 0.85 (15% tax)<br />
+                    • <strong>Regular Net EAR:</strong> (1 + (10% × 0.90) / 2)<sup>2</sup> − 1 = 9.20%
+                </InfoBox>
+
+                <InfoBox type="note">
+                    <strong>Class Hierarchy (F → A):</strong> Requires ≥1% of Digital in Regular savings plus a Share-to-Digital ratio of 1/60 (Class F, 25%) up to 1/10 (Class A, 50%). Expand <strong>Class F → A Hierarchy</strong> to view Blended Net EARs and tap any row to apply its APR.
+                </InfoBox>
+
+                <InfoBox type="tip">
+                    <strong>Interactive Chart &amp; Labels:</strong> Hover or tap any year on the projection chart to inspect exact account balances. Click any input label to clear and focus the field immediately.
+                </InfoBox>
             </HelpSection>
 
             {/* Tips & Best Practices */}

@@ -1,0 +1,846 @@
+import React, { useState, useMemo, useRef } from 'react';
+import {
+    HelpCircle,
+    Settings,
+    PiggyBank,
+    TrendingUp,
+    AlertTriangle,
+    ChevronDown,
+    ChevronUp,
+    ChevronLeft,
+    ChevronRight,
+    RotateCcw,
+    CheckCircle2,
+    ShieldAlert,
+} from 'lucide-react';
+import FormattedNumberInput from '../../components/FormattedNumberInput';
+import { useInputFocus } from '../../hooks/useInputFocus';
+import {
+    simulateSaccoProjection,
+    getClassHierarchyTable,
+    DAILY_SHARE_SWEEP,
+    DAILY_REGULAR_SWEEP,
+    REGULAR_NET_EAR,
+} from './saccoLogic';
+
+const APR_TIERS = [25, 30, 35, 40, 45, 50];
+
+const DEFAULTS = {
+    startingDigital: 7419865,
+    startingShare: 249650,
+    startingRegular: 74600,
+    monthlyDeposit: 8000,
+    digitalApr: 40,
+    shareGrossDividend: 54,
+    years: 3,
+    dailyShareSweep: DAILY_SHARE_SWEEP,
+    dailyRegularSweep: DAILY_REGULAR_SWEEP,
+    dividendDestination: 'digital',
+};
+
+const formatETB = (val) => {
+    if (!Number.isFinite(val)) return 'ETB 0';
+    return `ETB ${Math.round(val).toLocaleString('en-US')}`;
+};
+
+const formatCompactETB = (val) => {
+    if (val >= 1_000_000) return `${(val / 1_000_000).toFixed(1)}M`;
+    if (val >= 1_000) return `${Math.round(val / 1_000)}K`;
+    return `${Math.round(val)}`;
+};
+
+const NumberField = ({ label, value, onChange, prefix, suffix, subLabel, subLabelClassName, decimals = 0, min = 0, max, inputRef, onLabelClick }) => (
+    <div className="space-y-1">
+        <div className="flex items-center justify-between gap-1 text-[11px]">
+            <label
+                onClick={onLabelClick}
+                className="text-neutral-400 hover:text-white font-medium truncate cursor-pointer transition-colors select-none"
+                title="Click to clear and enter a new value"
+            >
+                {label}
+            </label>
+            {subLabel && (
+                <span
+                    className={`text-[9px] px-1.5 py-0.5 rounded border shrink-0 tabular-nums ${
+                        subLabelClassName || 'bg-neutral-800 border-neutral-700 text-neutral-400'
+                    }`}
+                >
+                    {subLabel}
+                </span>
+            )}
+        </div>
+        <div className="relative flex items-center">
+            {prefix && (
+                <span className="absolute left-2.5 text-[10px] font-bold text-neutral-500 pointer-events-none">
+                    {prefix}
+                </span>
+            )}
+            <FormattedNumberInput
+                ref={inputRef}
+                value={value}
+                decimals={decimals}
+                onChange={(e) => {
+                    const raw = e.target.value;
+                    if (raw === '') {
+                        onChange(null);
+                        return;
+                    }
+                    const parsed = parseFloat(raw);
+                    if (!Number.isFinite(parsed)) return;
+                    let clamped = Math.max(min, parsed);
+                    if (max !== undefined) clamped = Math.min(max, clamped);
+                    onChange(clamped);
+                }}
+                className={`w-full bg-neutral-950 border border-neutral-700 rounded-xl py-2 text-xs font-bold text-white tabular-nums focus:outline-none focus:border-primary-500 transition-colors ${
+                    prefix ? 'pl-10' : 'pl-3'
+                } ${suffix ? 'pr-8' : 'pr-3'}`}
+            />
+            {suffix && (
+                <span className="absolute right-2.5 text-[10px] font-bold text-neutral-500 pointer-events-none">
+                    {suffix}
+                </span>
+            )}
+        </div>
+    </div>
+);
+
+const ProjectionChart = ({ points }) => {
+    const [activeIndex, setActiveIndex] = useState(points.length - 1);
+
+    const safeIndex = Math.min(activeIndex, points.length - 1);
+    const activePoint = points[safeIndex] || points[points.length - 1];
+
+    const width = 340;
+    const height = 175;
+    const padLeft = 44;
+    const padRight = 12;
+    const padTop = 14;
+    const padBottom = 24;
+    const plotW = width - padLeft - padRight;
+    const plotH = height - padTop - padBottom;
+
+    const maxVal = Math.max(10000, ...points.map((p) => p.total)) * 1.08;
+    const yTicks = [0, 0.25, 0.5, 0.75, 1].map((t) => maxVal * t);
+
+    const xFor = (idx) =>
+        points.length <= 1 ? padLeft : padLeft + (idx / (points.length - 1)) * plotW;
+    const yFor = (val) => padTop + plotH - (Math.max(0, val) / maxVal) * plotH;
+
+    const buildPath = (key) =>
+        points
+            .map((p, i) => `${i === 0 ? 'M' : 'L'} ${xFor(i).toFixed(1)} ${yFor(p[key]).toFixed(1)}`)
+            .join(' ');
+
+    const series = [
+        { key: 'total', label: 'Total', color: '#10b981', strokeWidth: 2.5 },
+        { key: 'share', label: 'Share', color: '#f59e0b', strokeWidth: 2 },
+        { key: 'digital', label: 'Digital', color: '#38bdf8', strokeWidth: 2 },
+        { key: 'regular', label: 'Regular', color: '#a78bfa', strokeWidth: 1.75 },
+    ];
+
+    return (
+        <div className="bg-neutral-900/70 rounded-2xl p-3 border border-neutral-700/70 space-y-2">
+            {/* Active year readout */}
+            <div className="flex items-center justify-between text-[11px] px-1">
+                <span className="font-bold text-neutral-300">
+                    Year {activePoint.year}
+                </span>
+                <div className="flex items-center gap-2.5 text-[10px] tabular-nums">
+                    <span className="text-emerald-400 font-bold">Tot: {formatCompactETB(activePoint.total)}</span>
+                    <span className="text-amber-400">Shr: {formatCompactETB(activePoint.share)}</span>
+                    <span className="text-sky-400">Dig: {formatCompactETB(activePoint.digital)}</span>
+                    <span className="text-violet-400">Reg: {formatCompactETB(activePoint.regular)}</span>
+                </div>
+            </div>
+
+            <svg
+                viewBox={`0 0 ${width} ${height}`}
+                className="w-full h-auto select-none"
+                onMouseLeave={() => setActiveIndex(points.length - 1)}
+            >
+                {/* Horizontal gridlines & Y labels */}
+                {yTicks.map((val, i) => {
+                    const y = yFor(val);
+                    return (
+                        <g key={i}>
+                            <line
+                                x1={padLeft}
+                                y1={y}
+                                x2={width - padRight}
+                                y2={y}
+                                stroke="#333333"
+                                strokeDasharray="2 3"
+                                strokeWidth="1"
+                            />
+                            <text
+                                x={padLeft - 6}
+                                y={y + 3}
+                                textAnchor="end"
+                                fontSize="9"
+                                fill="#888888"
+                            >
+                                {formatCompactETB(val)}
+                            </text>
+                        </g>
+                    );
+                })}
+
+                {/* Active vertical guide */}
+                <line
+                    x1={xFor(safeIndex)}
+                    y1={padTop}
+                    x2={xFor(safeIndex)}
+                    y2={padTop + plotH}
+                    stroke="#525252"
+                    strokeDasharray="3 3"
+                    strokeWidth="1"
+                />
+
+                {/* Lines */}
+                {series.map((s) => (
+                    <path
+                        key={s.key}
+                        d={buildPath(s.key)}
+                        fill="none"
+                        stroke={s.color}
+                        strokeWidth={s.strokeWidth}
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                    />
+                ))}
+
+                {/* Active dots */}
+                {series.map((s) => (
+                    <circle
+                        key={`dot-${s.key}`}
+                        cx={xFor(safeIndex)}
+                        cy={yFor(activePoint[s.key])}
+                        r="3.5"
+                        fill={s.color}
+                        stroke="#171717"
+                        strokeWidth="1.5"
+                    />
+                ))}
+
+                {/* X-axis labels */}
+                {points.map((p, i) => {
+                    const showLabel = points.length <= 6 || i % 2 === 0 || i === points.length - 1;
+                    if (!showLabel) return null;
+                    return (
+                        <text
+                            key={`x-${p.year}`}
+                            x={xFor(i)}
+                            y={height - 6}
+                            textAnchor="middle"
+                            fontSize="9"
+                            fill={i === safeIndex ? '#ffffff' : '#888888'}
+                            fontWeight={i === safeIndex ? 'bold' : 'normal'}
+                        >
+                            Yr {p.year}
+                        </text>
+                    );
+                })}
+
+                {/* Invisible hover/tap hit zones */}
+                {points.map((p, i) => {
+                    const stepW = points.length > 1 ? plotW / (points.length - 1) : plotW;
+                    const xStart = i === 0 ? padLeft : xFor(i) - stepW / 2;
+                    const rectW = i === 0 || i === points.length - 1 ? stepW / 2 : stepW;
+                    return (
+                        <rect
+                            key={`hit-${p.year}`}
+                            x={xStart}
+                            y={padTop}
+                            width={Math.max(12, rectW)}
+                            height={plotH}
+                            fill="transparent"
+                            className="cursor-pointer"
+                            onMouseEnter={() => setActiveIndex(i)}
+                            onClick={() => setActiveIndex(i)}
+                        />
+                    );
+                })}
+            </svg>
+
+            {/* Legend */}
+            <div className="flex items-center justify-center gap-3 pt-0.5 text-[10px] text-neutral-400">
+                {series.map((s) => (
+                    <div key={s.key} className="flex items-center gap-1">
+                        <span
+                            className="w-2 h-2 rounded-full inline-block"
+                            style={{ backgroundColor: s.color }}
+                        />
+                        <span>{s.label}</span>
+                    </div>
+                ))}
+            </div>
+        </div>
+    );
+};
+
+const SaccoProjection = ({ toggleHelp, toggleSettings }) => {
+    const [startingDigital, setStartingDigital] = useState(DEFAULTS.startingDigital);
+    const [startingShare, setStartingShare] = useState(DEFAULTS.startingShare);
+    const [startingRegular, setStartingRegular] = useState(DEFAULTS.startingRegular);
+    const [monthlyDeposit, setMonthlyDeposit] = useState(DEFAULTS.monthlyDeposit);
+    const [digitalApr, setDigitalApr] = useState(DEFAULTS.digitalApr);
+    const [shareGrossDividend, setShareGrossDividend] = useState(DEFAULTS.shareGrossDividend);
+    const [years, setYears] = useState(DEFAULTS.years);
+    const [dailyShareSweep, setDailyShareSweep] = useState(DEFAULTS.dailyShareSweep);
+    const [dailyRegularSweep, setDailyRegularSweep] = useState(DEFAULTS.dailyRegularSweep);
+    const [dividendDestination, setDividendDestination] = useState(DEFAULTS.dividendDestination);
+
+    const [showClasses, setShowClasses] = useState(false);
+    const [showTable, setShowTable] = useState(false);
+    const [showAssumptions, setShowAssumptions] = useState(false);
+
+    // Input refs & label-click focus handlers (standard across tabs)
+    const digitalRef = useRef(null);
+    const shareRef = useRef(null);
+    const regularRef = useRef(null);
+    const monthlyDepositRef = useRef(null);
+    const digitalAprRef = useRef(null);
+    const shareDividendRef = useRef(null);
+    const dailyShareRef = useRef(null);
+    const dailyRegularRef = useRef(null);
+    const yearsRef = useRef(null);
+
+    const focusDigital = useInputFocus(setStartingDigital, digitalRef);
+    const focusShare = useInputFocus(setStartingShare, shareRef);
+    const focusRegular = useInputFocus(setStartingRegular, regularRef);
+    const focusMonthlyDeposit = useInputFocus(setMonthlyDeposit, monthlyDepositRef);
+    const focusDigitalApr = useInputFocus(setDigitalApr, digitalAprRef);
+    const focusShareDividend = useInputFocus(setShareGrossDividend, shareDividendRef);
+    const focusDailyShare = useInputFocus(setDailyShareSweep, dailyShareRef);
+    const focusDailyRegular = useInputFocus(setDailyRegularSweep, dailyRegularRef);
+    const focusYears = useInputFocus(setYears, yearsRef);
+
+    const safeDigital = startingDigital ?? 0;
+    const safeShare = startingShare ?? 0;
+    const safeRegular = startingRegular ?? 0;
+    const safeMonthlyDeposit = monthlyDeposit ?? 0;
+    const safeDigitalApr = digitalApr ?? 0;
+    const safeShareDividend = shareGrossDividend ?? 0;
+    const safeYears = Math.max(1, Math.min(30, Math.round(years ?? 1) || 1));
+    const safeDailyShare = dailyShareSweep ?? 0;
+    const safeDailyRegular = dailyRegularSweep ?? 0;
+
+    const projection = useMemo(
+        () =>
+            simulateSaccoProjection({
+                startingDigital: safeDigital,
+                startingShare: safeShare,
+                startingRegular: safeRegular,
+                monthlyDeposit: safeMonthlyDeposit,
+                digitalApr: safeDigitalApr,
+                shareGrossDividend: safeShareDividend,
+                years: safeYears,
+                dailyShareSweep: safeDailyShare,
+                dailyRegularSweep: safeDailyRegular,
+                dividendDestination,
+            }),
+        [safeDigital, safeShare, safeRegular, safeMonthlyDeposit, safeDigitalApr, safeShareDividend, safeYears, safeDailyShare, safeDailyRegular, dividendDestination]
+    );
+
+    const classTable = useMemo(
+        () => getClassHierarchyTable(safeShareDividend),
+        [safeShareDividend]
+    );
+
+    const { final, yearlyPoints } = projection;
+
+    const handleReset = () => {
+        setStartingDigital(DEFAULTS.startingDigital);
+        setStartingShare(DEFAULTS.startingShare);
+        setStartingRegular(DEFAULTS.startingRegular);
+        setMonthlyDeposit(DEFAULTS.monthlyDeposit);
+        setDigitalApr(DEFAULTS.digitalApr);
+        setShareGrossDividend(DEFAULTS.shareGrossDividend);
+        setYears(DEFAULTS.years);
+        setDailyShareSweep(DEFAULTS.dailyShareSweep);
+        setDailyRegularSweep(DEFAULTS.dailyRegularSweep);
+        setDividendDestination(DEFAULTS.dividendDestination);
+    };
+
+    const cycleApr = (direction) => {
+        if (direction === 'prev') {
+            const lower = [...APR_TIERS].reverse().find((r) => r < safeDigitalApr);
+            setDigitalApr(lower !== undefined ? lower : APR_TIERS[APR_TIERS.length - 1]);
+        } else {
+            const higher = APR_TIERS.find((r) => r > safeDigitalApr);
+            setDigitalApr(higher !== undefined ? higher : APR_TIERS[0]);
+        }
+    };
+
+    const isClassA = final.selectedClass?.id === 'A';
+    const requiredStartingShare = final.selectedClass
+        ? safeDigital / final.selectedClass.shareDenominator
+        : 0;
+    const requiredStartingRegular = safeDigital * 0.01;
+    const meetsStartingShare = safeShare >= requiredStartingShare;
+    const meetsStartingRegular = safeRegular >= requiredStartingRegular;
+
+    return (
+        <div className="space-y-4 pb-4">
+            {/* Header */}
+            <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                    <PiggyBank size={20} className="text-primary-500" />
+                    <div>
+                        <h2 className="text-base font-bold text-white tracking-wide leading-tight">
+                            Yehulu SACCO
+                        </h2>
+                        <p className="text-[10px] text-neutral-400">
+                            Multi-Account Growth Projection
+                        </p>
+                    </div>
+                </div>
+                <div className="flex items-center gap-1.5">
+                    <button
+                        onClick={handleReset}
+                        className="p-2 rounded-lg bg-neutral-900 border border-neutral-700 text-neutral-400 hover:text-white hover:border-neutral-600 transition-colors"
+                        title="Reset to defaults"
+                    >
+                        <RotateCcw size={15} />
+                    </button>
+                    <button
+                        onClick={toggleHelp}
+                        className="p-2 rounded-lg bg-neutral-900 border border-neutral-700 text-neutral-400 hover:text-white hover:border-neutral-600 transition-colors"
+                        title="Help"
+                    >
+                        <HelpCircle size={15} />
+                    </button>
+                    <button
+                        onClick={toggleSettings}
+                        className="p-2 rounded-lg bg-neutral-900 border border-neutral-700 text-neutral-400 hover:text-white hover:border-neutral-600 transition-colors"
+                        title="Settings"
+                    >
+                        <Settings size={15} />
+                    </button>
+                </div>
+            </div>
+
+            {/* Data Entry Panel */}
+            <div className="bg-neutral-900/70 rounded-2xl p-3.5 border border-neutral-700/70 space-y-3">
+                <div className="flex items-center justify-between">
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-neutral-300 flex items-center gap-1.5">
+                        <TrendingUp size={14} className="text-primary-500" />
+                        Balances &amp; Parameters
+                    </h3>
+                    <span className="text-[10px] text-neutral-500">Live updates</span>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2.5">
+                    <NumberField
+                        label="Starting Digital"
+                        value={startingDigital}
+                        onChange={setStartingDigital}
+                        prefix="ETB"
+                        inputRef={digitalRef}
+                        onLabelClick={focusDigital}
+                    />
+                    <NumberField
+                        label="Starting Share"
+                        value={startingShare}
+                        onChange={setStartingShare}
+                        prefix="ETB"
+                        inputRef={shareRef}
+                        onLabelClick={focusShare}
+                        subLabel={
+                            final.selectedClass
+                                ? `Req ≥${Math.ceil(requiredStartingShare).toLocaleString('en-US')}`
+                                : undefined
+                        }
+                        subLabelClassName={
+                            meetsStartingShare
+                                ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400'
+                                : 'bg-amber-500/15 border-amber-500/30 text-amber-400'
+                        }
+                    />
+                    <NumberField
+                        label="Starting Regular"
+                        value={startingRegular}
+                        onChange={setStartingRegular}
+                        prefix="ETB"
+                        inputRef={regularRef}
+                        onLabelClick={focusRegular}
+                        subLabel={`Req ≥${Math.ceil(requiredStartingRegular).toLocaleString('en-US')}`}
+                        subLabelClassName={
+                            meetsStartingRegular
+                                ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400'
+                                : 'bg-amber-500/15 border-amber-500/30 text-amber-400'
+                        }
+                    />
+                    <NumberField
+                        label="Monthly Deposit"
+                        value={monthlyDeposit}
+                        onChange={setMonthlyDeposit}
+                        prefix="ETB"
+                        inputRef={monthlyDepositRef}
+                        onLabelClick={focusMonthlyDeposit}
+                        subLabel={`Net ${final.netMonthlyDigitalCash >= 0 ? '+' : ''}${final.netMonthlyDigitalCash.toLocaleString('en-US')}`}
+                    />
+                    <div className="space-y-1">
+                        <div className="flex items-center justify-between gap-1 text-[11px]">
+                            <label
+                                onClick={focusDigitalApr}
+                                className="text-neutral-400 hover:text-white font-medium truncate cursor-pointer transition-colors select-none"
+                                title="Click to clear and enter a new value"
+                            >
+                                Digital APR
+                            </label>
+                            <span className="text-[9px] px-1.5 py-0.5 rounded bg-neutral-800 border border-neutral-700 text-neutral-400 shrink-0 tabular-nums">
+                                {`${final.selectedClass ? `Cls ${final.selectedClass.id}` : '< Cls F'} · ${final.digitalNetEarPct.toFixed(1)}%`}
+                            </span>
+                        </div>
+                        <div className="flex items-center gap-1">
+                            <button
+                                type="button"
+                                onClick={() => cycleApr('prev')}
+                                className="p-2 bg-neutral-950 border border-neutral-700 rounded-xl text-neutral-400 hover:text-white hover:border-primary-500 transition-colors shrink-0"
+                                title="Previous APR tier"
+                            >
+                                <ChevronLeft size={14} />
+                            </button>
+                            <div className="relative flex items-center flex-1 min-w-0">
+                                <FormattedNumberInput
+                                    ref={digitalAprRef}
+                                    value={digitalApr}
+                                    decimals={1}
+                                    onChange={(e) => {
+                                        const raw = e.target.value;
+                                        if (raw === '') {
+                                            setDigitalApr(null);
+                                            return;
+                                        }
+                                        const parsed = parseFloat(raw);
+                                        if (!Number.isFinite(parsed)) return;
+                                        setDigitalApr(Math.max(0, Math.min(100, parsed)));
+                                    }}
+                                    className="w-full bg-neutral-950 border border-neutral-700 rounded-xl py-2 pl-2.5 pr-6 text-xs font-bold text-white text-center tabular-nums focus:outline-none focus:border-primary-500 transition-colors"
+                                />
+                                <span className="absolute right-2 text-[10px] font-bold text-neutral-500 pointer-events-none">
+                                    %
+                                </span>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => cycleApr('next')}
+                                className="p-2 bg-neutral-950 border border-neutral-700 rounded-xl text-neutral-400 hover:text-white hover:border-primary-500 transition-colors shrink-0"
+                                title="Next APR tier"
+                            >
+                                <ChevronRight size={14} />
+                            </button>
+                        </div>
+                    </div>
+                    <NumberField
+                        label="Share Dividend"
+                        value={shareGrossDividend}
+                        onChange={setShareGrossDividend}
+                        suffix="%"
+                        decimals={1}
+                        max={200}
+                        inputRef={shareDividendRef}
+                        onLabelClick={focusShareDividend}
+                        subLabel={`${final.shareNetYieldPct.toFixed(1)}% Net`}
+                    />
+                    <NumberField
+                        label="Daily → Share"
+                        value={dailyShareSweep}
+                        onChange={setDailyShareSweep}
+                        prefix="ETB"
+                        inputRef={dailyShareRef}
+                        onLabelClick={focusDailyShare}
+                        subLabel={`+${final.monthlyShareSweep.toLocaleString('en-US')}/mo`}
+                    />
+                    <NumberField
+                        label="Daily → Regular"
+                        value={dailyRegularSweep}
+                        onChange={setDailyRegularSweep}
+                        prefix="ETB"
+                        inputRef={dailyRegularRef}
+                        onLabelClick={focusDailyRegular}
+                        subLabel={`+${final.monthlyRegularSweep.toLocaleString('en-US')}/mo`}
+                    />
+                </div>
+
+                <div className="grid grid-cols-2 gap-2.5 items-end">
+                    <NumberField
+                        label="Time Horizon"
+                        value={years}
+                        onChange={(v) => setYears(v === null ? null : Math.max(1, Math.min(30, Math.round(v) || 1)))}
+                        suffix="Yrs"
+                        min={1}
+                        max={30}
+                        inputRef={yearsRef}
+                        onLabelClick={focusYears}
+                    />
+
+                    {/* Dividend Payout Toggle */}
+                    <div className="space-y-1">
+                        <span className="text-[11px] text-neutral-400 font-medium block truncate">
+                            Dividend Payout
+                        </span>
+                        <div className="grid grid-cols-2 gap-1 bg-neutral-950 p-1 rounded-xl border border-neutral-700 h-[34px]">
+                            <button
+                                type="button"
+                                onClick={() => setDividendDestination('share')}
+                                className={`rounded-lg text-[10px] font-bold transition-colors ${
+                                    dividendDestination === 'share'
+                                        ? 'bg-primary-600 text-white shadow'
+                                        : 'text-neutral-400 hover:text-white'
+                                }`}
+                                title="Reinvest dividend into Share balance"
+                            >
+                                Share
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setDividendDestination('digital')}
+                                className={`rounded-lg text-[10px] font-bold transition-colors ${
+                                    dividendDestination === 'digital'
+                                        ? 'bg-primary-600 text-white shadow'
+                                        : 'text-neutral-400 hover:text-white'
+                                }`}
+                                title="Transfer dividend to Digital balance"
+                            >
+                                Digital
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            {/* Hero Summary Card */}
+            <div className="bg-gradient-to-br from-neutral-900 to-neutral-900/70 rounded-2xl p-4 border border-neutral-700 space-y-3">
+                <div className="flex items-start justify-between gap-2">
+                    <div>
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-neutral-400">
+                            Projected Total Wealth ({years} {years === 1 ? 'Yr' : 'Yrs'})
+                        </p>
+                        <p className="text-2xl font-extrabold text-emerald-400 tabular-nums mt-0.5">
+                            {formatETB(final.total)}
+                        </p>
+                    </div>
+                    <div
+                        className={`px-2.5 py-1 rounded-full text-[10px] font-bold flex items-center gap-1 border ${
+                            isClassA
+                                ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
+                                : final.selectedClass
+                                ? 'bg-amber-500/15 text-amber-400 border-amber-500/30'
+                                : 'bg-red-500/15 text-red-400 border-red-500/30'
+                        }`}
+                    >
+                        {isClassA ? <CheckCircle2 size={12} /> : <ShieldAlert size={12} />}
+                        {final.selectedClass ? `Class ${final.selectedClass.id}` : 'Below Class F'}
+                    </div>
+                </div>
+
+                {/* Net Profit & Share-to-Digital Ratio */}
+                <div className="grid grid-cols-2 gap-2 pt-1 border-t border-neutral-800">
+                    <div className="bg-neutral-800/60 rounded-xl p-2.5">
+                        <p className="text-[10px] text-neutral-400">Total Net Profit</p>
+                        <p className="text-sm font-bold text-white tabular-nums">
+                            {formatETB(final.netProfit)}
+                        </p>
+                        <p className="text-[10px] text-emerald-400 tabular-nums">
+                            +{final.roiPct.toFixed(1)}% net ROI
+                        </p>
+                    </div>
+                    <div className="bg-neutral-800/60 rounded-xl p-2.5">
+                        <p className="text-[10px] text-neutral-400">Share / Digital Ratio</p>
+                        <p className="text-sm font-bold text-amber-400 tabular-nums">
+                            {final.shareToDigitalPct.toFixed(2)}%
+                        </p>
+                        <p className="text-[10px] text-neutral-400">
+                            Target: ≥10% (Class A)
+                        </p>
+                    </div>
+                </div>
+
+                {/* 3 Account Balances */}
+                <div className="grid grid-cols-3 gap-2">
+                    <div className="bg-neutral-950/60 rounded-xl p-2 border border-sky-500/20">
+                        <p className="text-[9px] text-sky-400 font-bold uppercase">Digital</p>
+                        <p className="text-xs font-bold text-white tabular-nums mt-0.5">
+                            {formatETB(final.digital)}
+                        </p>
+                        <p className="text-[9px] text-neutral-500">
+                            {final.netMonthlyDigitalCash >= 0 ? '+' : ''}
+                            {final.netMonthlyDigitalCash.toLocaleString('en-US')}/mo
+                        </p>
+                    </div>
+                    <div className="bg-neutral-950/60 rounded-xl p-2 border border-amber-500/20">
+                        <p className="text-[9px] text-amber-400 font-bold uppercase">Share</p>
+                        <p className="text-xs font-bold text-white tabular-nums mt-0.5">
+                            {formatETB(final.share)}
+                        </p>
+                        <p className="text-[9px] text-neutral-500">
+                            +{final.monthlyShareSweep.toLocaleString('en-US')}/mo
+                        </p>
+                    </div>
+                    <div className="bg-neutral-950/60 rounded-xl p-2 border border-violet-500/20">
+                        <p className="text-[9px] text-violet-400 font-bold uppercase">Regular</p>
+                        <p className="text-xs font-bold text-white tabular-nums mt-0.5">
+                            {formatETB(final.regular)}
+                        </p>
+                        <p className="text-[9px] text-neutral-500">
+                            +{final.monthlyRegularSweep.toLocaleString('en-US')}/mo
+                        </p>
+                    </div>
+                </div>
+            </div>
+
+            {/* Drain Warning */}
+            {final.digitalDrained && (
+                <div className="bg-red-500/10 border border-red-500/30 rounded-xl p-3 flex items-start gap-2.5 text-xs text-red-300">
+                    <AlertTriangle size={16} className="text-red-400 shrink-0 mt-0.5" />
+                    <div>
+                        <p className="font-bold text-red-400">Digital Balance Drains to Zero</p>
+                        <p className="text-[11px] text-red-300/90 mt-0.5">
+                            Monthly deposit ({formatETB(monthlyDeposit)}) is below the {formatETB(final.totalMonthlySweep)}/mo standing sweep, and daily interest doesn&apos;t offset the gap.
+                        </p>
+                    </div>
+                </div>
+            )}
+
+            {/* Interactive Chart */}
+            <ProjectionChart points={yearlyPoints} />
+
+            {/* Collapsible: Class F-A Hierarchy */}
+            <div className="bg-neutral-900/70 rounded-2xl border border-neutral-700/70 overflow-hidden">
+                <button
+                    onClick={() => setShowClasses((v) => !v)}
+                    className="w-full p-3.5 flex items-center justify-between text-xs font-bold text-neutral-200 hover:bg-neutral-800/50 transition-colors"
+                >
+                    <span>Class F → A Hierarchy &amp; Blended Net EAR</span>
+                    {showClasses ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+                </button>
+                {showClasses && (
+                    <div className="px-3 pb-3 overflow-x-auto">
+                        <table className="w-full text-[10px] text-left">
+                            <thead>
+                                <tr className="text-neutral-500 border-b border-neutral-800">
+                                    <th className="py-1.5">Class</th>
+                                    <th className="py-1.5">APR</th>
+                                    <th className="py-1.5">Dig Net</th>
+                                    <th className="py-1.5">Share Req</th>
+                                    <th className="py-1.5 text-right">Blended</th>
+                                </tr>
+                            </thead>
+                            <tbody className="divide-y divide-neutral-800/70 tabular-nums">
+                                {classTable.map((row) => {
+                                    const isSelected = row.apr === digitalApr;
+                                    return (
+                                        <tr
+                                            key={row.id}
+                                            onClick={() => setDigitalApr(row.apr)}
+                                            className={`cursor-pointer transition-colors ${
+                                                isSelected
+                                                    ? 'bg-primary-500/15 text-white font-bold'
+                                                    : 'text-neutral-300 hover:bg-neutral-800/40'
+                                            }`}
+                                        >
+                                            <td className="py-1.5 font-bold text-primary-400">
+                                                {row.id}
+                                            </td>
+                                            <td className="py-1.5">{row.apr}%</td>
+                                            <td className="py-1.5">{row.digitalNetEarPct.toFixed(2)}%</td>
+                                            <td className="py-1.5">
+                                                1/{row.shareDenominator} ({row.shareRatioPct.toFixed(1)}%)
+                                            </td>
+                                            <td className="py-1.5 text-right text-emerald-400 font-bold">
+                                                {row.blendedNetEarPct.toFixed(2)}%
+                                            </td>
+                                        </tr>
+                                    );
+                                })}
+                            </tbody>
+                        </table>
+                        <p className="text-[9px] text-neutral-500 mt-2">
+                            Tap any class row to apply its APR. All classes require ≥1% Regular saving.
+                        </p>
+                    </div>
+                )}
+            </div>
+
+            {/* Collapsible: Year-by-Year Table */}
+            <div className="bg-neutral-900/70 rounded-2xl border border-neutral-700/70 overflow-hidden">
+                <button
+                    onClick={() => setShowTable((v) => !v)}
+                    className="w-full p-3.5 flex items-center justify-between text-xs font-bold text-neutral-200 hover:bg-neutral-800/50 transition-colors"
+                >
+                    <span>Year-by-Year Breakdown</span>
+                    {showTable ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+                </button>
+                {showTable && (
+                    <div className="px-3 pb-3 overflow-x-auto">
+                        <table className="w-full text-[10px] text-left">
+                            <thead>
+                                <tr className="text-neutral-500 border-b border-neutral-800">
+                                    <th className="py-1.5">Yr</th>
+                                    <th className="py-1.5 text-right">Digital</th>
+                                    <th className="py-1.5 text-right">Share</th>
+                                    <th className="py-1.5 text-right">Regular</th>
+                                    <th className="py-1.5 text-right">Total</th>
+                                </tr>
+                            </thead>
+                            <tbody className="divide-y divide-neutral-800/70 tabular-nums text-neutral-300">
+                                {yearlyPoints.map((pt) => (
+                                    <tr key={pt.year}>
+                                        <td className="py-1.5 font-bold text-neutral-400">{pt.year}</td>
+                                        <td className="py-1.5 text-right text-sky-400">
+                                            {formatCompactETB(pt.digital)}
+                                        </td>
+                                        <td className="py-1.5 text-right text-amber-400">
+                                            {formatCompactETB(pt.share)}
+                                        </td>
+                                        <td className="py-1.5 text-right text-violet-400">
+                                            {formatCompactETB(pt.regular)}
+                                        </td>
+                                        <td className="py-1.5 text-right text-emerald-400 font-bold">
+                                            {formatCompactETB(pt.total)}
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                )}
+            </div>
+
+            {/* Collapsible: Assumptions & Sweeps */}
+            <div className="bg-neutral-900/70 rounded-2xl border border-neutral-700/70 overflow-hidden">
+                <button
+                    onClick={() => setShowAssumptions((v) => !v)}
+                    className="w-full p-3.5 flex items-center justify-between text-xs font-bold text-neutral-200 hover:bg-neutral-800/50 transition-colors"
+                >
+                    <span>Sweep Rules, Taxes &amp; Breakeven</span>
+                    {showAssumptions ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+                </button>
+                {showAssumptions && (
+                    <div className="px-3.5 pb-3.5 space-y-2 text-[11px] text-neutral-400">
+                        <p>
+                            • <strong className="text-neutral-200">Daily Sweeps:</strong> {dailyShareSweep} ETB/day ({formatETB(final.monthlyShareSweep)}/mo) to Share + {dailyRegularSweep} ETB/day ({formatETB(final.monthlyRegularSweep)}/mo) to Regular = {formatETB(final.totalMonthlySweep)}/mo total outflow from Digital.
+                        </p>
+                        <p>
+                            • <strong className="text-neutral-200">Taxes:</strong> 10% withholding tax on Digital &amp; Regular interest; 15% tax on Share dividends (Proclamation No. 1395/2025).
+                        </p>
+                        <p>
+                            • <strong className="text-neutral-200">Regular Account:</strong> 10% nominal compounded semi-annually ({(REGULAR_NET_EAR * 100).toFixed(2)}% net EAR).
+                        </p>
+                        <p>
+                            • <strong className="text-neutral-200">Self-Funding Breakeven ({digitalApr}% APR):</strong> Needs{' '}
+                            <span className="text-white font-semibold">
+                                {formatETB(final.breakevenDigitalBalance)}
+                            </span>{' '}
+                            in Digital to cover {dailyShareSweep + dailyRegularSweep} ETB/day strictly from daily net interest.
+                        </p>
+                    </div>
+                )}
+            </div>
+        </div>
+    );
+};
+
+export default SaccoProjection;

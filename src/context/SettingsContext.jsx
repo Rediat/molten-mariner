@@ -31,7 +31,8 @@ const DEFAULT_SETTINGS = {
     showHistory: false,
     showFxCompare: true,
     showTimeZone: true,
-    tabOrder: ['tvm', 'goal', 'loan', 'tax', 'pension', 'tbill', 'fxcompare', 'inflation', 'transport', 'flow', 'bond', 'timezone', 'rates', 'history'],
+    showSacco: true,
+    tabOrder: ['tvm', 'goal', 'loan', 'tax', 'pension', 'tbill', 'fxcompare', 'sacco', 'inflation', 'transport', 'flow', 'bond', 'timezone', 'rates', 'history'],
 };
 
 export const SettingsProvider = ({ children }) => {
@@ -90,6 +91,16 @@ export const SettingsProvider = ({ children }) => {
                     merged.tabOrder.splice(ratesIndex, 0, 'timezone');
                 } else {
                     merged.tabOrder.push('timezone');
+                }
+            }
+
+            // Ensure sacco is in tabOrder if it's missing (migration)
+            if (merged.tabOrder && !merged.tabOrder.includes('sacco')) {
+                const fxIndex = merged.tabOrder.indexOf('fxcompare');
+                if (fxIndex !== -1) {
+                    merged.tabOrder.splice(fxIndex + 1, 0, 'sacco');
+                } else {
+                    merged.tabOrder.push('sacco');
                 }
             }
             
