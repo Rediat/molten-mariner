@@ -1557,6 +1557,10 @@ const HelpGuide = ({ activeTab = 'tvm' }) => {
                 </InfoBox>
 
                 <InfoBox type="tip">
+                    <strong>Next 30 Days Daily Balances Modal:</strong> Tap the calendar icon in the header or <strong>View Next 30 Days Daily Balances</strong> on the summary card to see a day-by-day 30-day table (Digital, Share, Regular, and Total). Each day deducts the daily sweeps from Digital first, then applies daily net interest to Digital only (Share and Regular reflect daily sweeps only, excluding annual dividends and semi-annual interest), with the Monthly Deposit credited on Day 30.
+                </InfoBox>
+
+                <InfoBox type="tip">
                     <strong>Interactive Chart &amp; Labels:</strong> Hover or tap any year on the projection chart to inspect exact account balances. Click any input label to clear and focus the field immediately.
                 </InfoBox>
             </HelpSection>

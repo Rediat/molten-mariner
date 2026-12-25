@@ -220,3 +220,67 @@ export function simulateSaccoProjection({
         },
     };
 }
+
+export function simulateSaccoDaily30Days({
+    startingDigital = 50000,
+    startingShare = 10000,
+    startingRegular = 5000,
+    monthlyDeposit = 8000,
+    digitalApr = 40,
+    dailyShareSweep = DAILY_SHARE_SWEEP,
+    dailyRegularSweep = DAILY_REGULAR_SWEEP,
+}) {
+    const digitalDailyRate = getDigitalNetDailyRate(digitalApr);
+
+    let digital = startingDigital;
+    let share = startingShare;
+    let regular = startingRegular;
+    let totalNetInterest = 0;
+
+    const rows = [];
+    const today = new Date();
+
+    for (let day = 1; day <= 30; day++) {
+        const d = new Date(today);
+        d.setDate(today.getDate() + day);
+        const dateLabel = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+
+        const sweepOut = dailyShareSweep + dailyRegularSweep;
+        const digitalAfterSweep = Math.max(0, digital - sweepOut);
+
+        const digitalInterest = digitalAfterSweep * digitalDailyRate;
+        totalNetInterest += digitalInterest;
+
+        const depositIn = day === 30 ? monthlyDeposit : 0;
+
+        digital = digitalAfterSweep + digitalInterest + depositIn;
+        share = share + dailyShareSweep;
+        regular = regular + dailyRegularSweep;
+
+        const total = digital + share + regular;
+
+        rows.push({
+            day,
+            dateLabel,
+            digital,
+            share,
+            regular,
+            total,
+            digitalInterest,
+            hasDeposit: day === 30 && monthlyDeposit > 0,
+        });
+    }
+
+    const last = rows[rows.length - 1];
+    return {
+        rows,
+        summary: {
+            endingTotal: last.total,
+            endingDigital: last.digital,
+            endingShare: last.share,
+            endingRegular: last.regular,
+            totalNetInterest,
+            dailySweepTotal: dailyShareSweep + dailyRegularSweep,
+        },
+    };
+}

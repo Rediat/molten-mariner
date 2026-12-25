@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useRef } from 'react';
+import React, { useState, useMemo, useRef, useEffect } from 'react';
 import {
     HelpCircle,
     Settings,
@@ -12,11 +12,14 @@ import {
     RotateCcw,
     CheckCircle2,
     ShieldAlert,
+    CalendarDays,
+    X,
 } from 'lucide-react';
 import FormattedNumberInput from '../../components/FormattedNumberInput';
 import { useInputFocus } from '../../hooks/useInputFocus';
 import {
     simulateSaccoProjection,
+    simulateSaccoDaily30Days,
     getClassHierarchyTable,
     DAILY_SHARE_SWEEP,
     DAILY_REGULAR_SWEEP,
@@ -293,6 +296,16 @@ const SaccoProjection = ({ toggleHelp, toggleSettings }) => {
     const [showClasses, setShowClasses] = useState(false);
     const [showTable, setShowTable] = useState(false);
     const [showAssumptions, setShowAssumptions] = useState(false);
+    const [showDailyModal, setShowDailyModal] = useState(false);
+
+    useEffect(() => {
+        if (!showDailyModal) return;
+        const onKeyDown = (e) => {
+            if (e.key === 'Escape') setShowDailyModal(false);
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+    }, [showDailyModal]);
 
     // Input refs & label-click focus handlers (standard across tabs)
     const digitalRef = useRef(null);
@@ -347,6 +360,22 @@ const SaccoProjection = ({ toggleHelp, toggleSettings }) => {
         [safeShareDividend]
     );
 
+    const daily30 = useMemo(
+        () =>
+            simulateSaccoDaily30Days({
+                startingDigital: safeDigital,
+                startingShare: safeShare,
+                startingRegular: safeRegular,
+                monthlyDeposit: safeMonthlyDeposit,
+                digitalApr: safeDigitalApr,
+                shareGrossDividend: safeShareDividend,
+                dailyShareSweep: safeDailyShare,
+                dailyRegularSweep: safeDailyRegular,
+                dividendDestination,
+            }),
+        [safeDigital, safeShare, safeRegular, safeMonthlyDeposit, safeDigitalApr, safeShareDividend, safeDailyShare, safeDailyRegular, dividendDestination]
+    );
+
     const { final, yearlyPoints } = projection;
 
     const handleReset = () => {
@@ -396,6 +425,13 @@ const SaccoProjection = ({ toggleHelp, toggleSettings }) => {
                     </div>
                 </div>
                 <div className="flex items-center gap-1.5">
+                    <button
+                        onClick={() => setShowDailyModal(true)}
+                        className="p-2 rounded-lg bg-neutral-900 border border-neutral-700 text-primary-400 hover:text-white hover:border-primary-500 transition-colors"
+                        title="Next 30 Days Daily Balances"
+                    >
+                        <CalendarDays size={15} />
+                    </button>
                     <button
                         onClick={handleReset}
                         className="p-2 rounded-lg bg-neutral-900 border border-neutral-700 text-neutral-400 hover:text-white hover:border-neutral-600 transition-colors"
@@ -689,6 +725,16 @@ const SaccoProjection = ({ toggleHelp, toggleSettings }) => {
                         </p>
                     </div>
                 </div>
+
+                {/* 30-Day Daily Schedule Trigger */}
+                <button
+                    type="button"
+                    onClick={() => setShowDailyModal(true)}
+                    className="w-full py-2 px-3 rounded-xl bg-neutral-800/80 hover:bg-neutral-800 border border-neutral-700 hover:border-primary-500/60 text-xs font-bold text-primary-400 hover:text-primary-300 flex items-center justify-center gap-2 transition-colors"
+                >
+                    <CalendarDays size={14} />
+                    View Next 30 Days Daily Balances
+                </button>
             </div>
 
             {/* Drain Warning */}
@@ -839,6 +885,106 @@ const SaccoProjection = ({ toggleHelp, toggleSettings }) => {
                     </div>
                 )}
             </div>
+
+            {/* 30-Day Daily Balances Modal */}
+            {showDailyModal && (
+                <div
+                    onClick={(e) => {
+                        if (e.target === e.currentTarget) setShowDailyModal(false);
+                    }}
+                    className="absolute inset-0 bg-black/75 z-50 flex items-center justify-center p-3 animate-in fade-in duration-150"
+                >
+                    <div
+                        onClick={(e) => e.stopPropagation()}
+                        className="bg-neutral-800 rounded-2xl border border-neutral-700 w-full max-w-sm max-h-[88%] flex flex-col shadow-2xl animate-in zoom-in-95 duration-150 overflow-hidden"
+                    >
+                        {/* Modal Header */}
+                        <div className="p-3.5 border-b border-neutral-700 flex items-center justify-between bg-neutral-900">
+                            <div className="flex items-center gap-2">
+                                <CalendarDays size={16} className="text-primary-500" />
+                                <div>
+                                    <h3 className="font-bold text-white text-xs uppercase tracking-wider">
+                                        Next 30 Days Daily Balances
+                                    </h3>
+                                    <p className="text-[10px] text-neutral-400">
+                                        {safeDigitalApr}% APR · Sweep −{daily30.summary.dailySweepTotal.toLocaleString('en-US')}/day
+                                    </p>
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setShowDailyModal(false)}
+                                className="p-1.5 hover:bg-neutral-700 rounded-full transition-colors"
+                            >
+                                <X size={16} className="text-neutral-400 hover:text-white" />
+                            </button>
+                        </div>
+
+                        {/* Summary Strip */}
+                        <div className="grid grid-cols-2 gap-2 p-3 bg-neutral-900/60 border-b border-neutral-700/70">
+                            <div className="bg-neutral-800/80 rounded-xl p-2">
+                                <p className="text-[9px] text-neutral-400 uppercase font-bold">Day 30 Total</p>
+                                <p className="text-xs font-extrabold text-emerald-400 tabular-nums mt-0.5">
+                                    {formatETB(daily30.summary.endingTotal)}
+                                </p>
+                            </div>
+                            <div className="bg-neutral-800/80 rounded-xl p-2">
+                                <p className="text-[9px] text-neutral-400 uppercase font-bold">30-Day Net Yield</p>
+                                <p className="text-xs font-extrabold text-white tabular-nums mt-0.5">
+                                    +{formatETB(daily30.summary.totalNetInterest)}
+                                </p>
+                            </div>
+                        </div>
+
+                        {/* Scrollable Daily Table */}
+                        <div className="flex-1 overflow-y-auto px-3 pb-2 scrollbar-hide">
+                            <table className="w-full text-[10px] text-left border-collapse">
+                                <thead className="sticky top-0 bg-neutral-800 z-10">
+                                    <tr className="text-neutral-400 border-b border-neutral-700">
+                                        <th className="py-2 pr-1">Day</th>
+                                        <th className="py-2 text-right text-sky-400">Digital</th>
+                                        <th className="py-2 text-right text-amber-400">Share</th>
+                                        <th className="py-2 text-right text-violet-400">Regular</th>
+                                        <th className="py-2 text-right text-emerald-400">Total</th>
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y divide-neutral-700/40 tabular-nums">
+                                    {daily30.rows.map((row) => (
+                                        <tr
+                                            key={row.day}
+                                            className={row.hasDeposit ? 'bg-primary-500/10' : ''}
+                                        >
+                                            <td className="py-1.5 pr-1 whitespace-nowrap">
+                                                <span className="font-bold text-white">D{row.day}</span>
+                                                <span className="text-neutral-500 ml-1 text-[9px]">
+                                                    {row.dateLabel}
+                                                </span>
+                                            </td>
+                                            <td className="py-1.5 text-right text-sky-300">
+                                                {Math.round(row.digital).toLocaleString('en-US')}
+                                            </td>
+                                            <td className="py-1.5 text-right text-amber-300">
+                                                {Math.round(row.share).toLocaleString('en-US')}
+                                            </td>
+                                            <td className="py-1.5 text-right text-violet-300">
+                                                {Math.round(row.regular).toLocaleString('en-US')}
+                                            </td>
+                                            <td className="py-1.5 text-right text-emerald-400 font-bold">
+                                                {Math.round(row.total).toLocaleString('en-US')}
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+
+                        {/* Footer */}
+                        <div className="px-3.5 py-2.5 border-t border-neutral-700 bg-neutral-900/80 text-[10px] text-neutral-400">
+                            Daily sweeps deducted before Digital net interest. Share &amp; Regular reflect daily sweeps only (dividends/semi-annual interest excluded). Monthly deposit ({formatETB(safeMonthlyDeposit)}) credited on Day 30.
+                        </div>
+                    </div>
+                </div>
+            )}
         </div>
     );
 };
