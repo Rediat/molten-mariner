@@ -945,11 +945,11 @@ const HelpGuide = ({ activeTab = 'tvm' }) => {
                                     <li><strong>Reinvestment Strategy & Compact Controls:</strong> Configure how returns are handled with space-saving single-row inline controls:
                                         <ul className="list-disc pl-5 mt-1 space-y-1 text-neutral-400 text-[10px]">
                                             <li><strong>% Rate:</strong> Specify a percentage (0% to 100%) of profit to reinvest using the compact 5% step buttons (<strong>&lt;</strong> / <strong>&gt;</strong>) or direct numeric input.</li>
-                                            <li><strong>Fixed:</strong> Provides a dedicated toggle between <em>Reinvest</em> (fixed target reinvested) and <em>Deduct</em> (fixed cash pocketed from 100% profit).</li>
+                                            <li><strong>Fixed:</strong> Provides a dedicated toggle between <em>Reinvest</em> (fixed target reinvested) and <em>Deduct</em> (fixed cash deducted per period; under Compounding, deducted from principal <em>before</em> computing periodic net interest).</li>
                                             <li><strong>Payout / Pocketing Timing Toggle:</strong> Choose when profit pocketing and deductions are settled via the inline pill button:
                                                 <ul className="list-disc pl-4 mt-0.5 space-y-0.5">
-                                                    <li><em>End of Term (Default):</em> Profit pocketing or withdrawals occur only at contract round maturity (annually for 1Y, semi-annually for 6M, quarterly for 3M, or at the end of the loan for Full Term), allowing interest to compound uninterrupted during the term.</li>
-                                                    <li><em>Compounding:</em> Profit pocketing or deductions are extracted on every compounding period (e.g. daily or monthly), with only the retained profit compounding forward.</li>
+                                                    <li><em>Compounding (Default):</em> Profit pocketing or deductions are settled on every compounding period (e.g. daily or monthly). In <em>Deduct</em> mode, the fixed deduction is subtracted from the principal first before calculating periodic net interest.</li>
+                                                    <li><em>End of Term:</em> Profit pocketing or withdrawals occur only at contract round maturity (annually for 1Y, semi-annually for 6M, quarterly for 3M, or at the end of the loan for Full Term), allowing interest to compound uninterrupted during the term.</li>
                                                 </ul>
                                             </li>
                                         </ul>
@@ -1546,8 +1546,8 @@ const HelpGuide = ({ activeTab = 'tvm' }) => {
                 />
 
                 <InfoBox type="formula">
-                    <strong>After-Tax Effective Rates:</strong><br />
-                    • <strong>Digital Net EAR:</strong> (1 + (APR × 0.90) / 365)<sup>365</sup> − 1<br />
+                    <strong>After-Tax Effective Rates (365-Day Calendar Year):</strong><br />
+                    • <strong>Digital Net Daily Rate:</strong> (APR × 0.90) / 365 (daily sweeps are deducted from Digital <em>before</em> computing daily net interest)<br />
                     • <strong>Share Net Yield:</strong> Gross Dividend × 0.85 (15% tax)<br />
                     • <strong>Regular Net EAR:</strong> (1 + (10% × 0.90) / 2)<sup>2</sup> − 1 = 9.20%
                 </InfoBox>

@@ -385,6 +385,22 @@ function getLeverageFinalValue(budget, yieldAnnual, loanYears, brokerageRate, se
 
             const runPeriod = (p, rate, fraction = 1) => {
                 const grossRate = rate * fraction;
+
+                if (depositPayoutTiming === 'compounding' && reinvestmentType === 'fixed' && reinvestmentFixedSubMode === 'deduction') {
+                    // Deduct fixed amount from principal FIRST, then compute net interest on remaining principal
+                    const periodDeduction = Math.max(0, (reinvestmentDeduction || 0) * fraction);
+                    const pocketed = Math.min(p, periodDeduction);
+                    const principalAfterDeduction = p - pocketed;
+                    const baseP = depositInterestType === 'simple'
+                        ? Math.max(0, currentCash - pocketed)
+                        : principalAfterDeduction;
+                    const grossInterest = baseP * grossRate;
+                    const taxPaid = grossInterest * (taxRate / 100);
+                    const netInterest = grossInterest - taxPaid;
+                    const reinvested = netInterest - pocketed;
+                    return { netInterest, reinvested, pocketed };
+                }
+
                 const baseP = depositInterestType === 'simple' ? currentCash : p;
                 const grossInterest = baseP * grossRate;
                 const taxPaid = grossInterest * (taxRate / 100);
@@ -394,15 +410,9 @@ function getLeverageFinalValue(budget, yieldAnnual, loanYears, brokerageRate, se
                     let pocketed = 0;
                     let reinvested = 0;
                     if (reinvestmentType === 'fixed') {
-                        if (reinvestmentFixedSubMode === 'deduction') {
-                            const periodDeduction = (reinvestmentDeduction || 0) * fraction;
-                            pocketed = Math.min(netInterest, Math.max(0, periodDeduction));
-                            reinvested = netInterest - pocketed;
-                        } else {
-                            const periodTarget = (reinvestmentFixedAmount || 0) * fraction;
-                            reinvested = Math.min(netInterest, Math.max(0, periodTarget));
-                            pocketed = netInterest - reinvested;
-                        }
+                        const periodTarget = (reinvestmentFixedAmount || 0) * fraction;
+                        reinvested = Math.min(netInterest, Math.max(0, periodTarget));
+                        pocketed = netInterest - reinvested;
                     } else {
                         pocketed = netInterest * (1 - (reinvestmentPercentage ?? 100) / 100);
                         reinvested = netInterest - pocketed;
@@ -596,6 +606,22 @@ export function compareLeverageReturns(budget, loanRate, loanYears, loanFrequenc
 
             const runPeriod = (p, rate, fraction = 1) => {
                 const grossRate = rate * fraction;
+
+                if (depositPayoutTiming === 'compounding' && reinvestmentType === 'fixed' && reinvestmentFixedSubMode === 'deduction') {
+                    // Deduct fixed amount from principal FIRST, then compute net interest on remaining principal
+                    const periodDeduction = Math.max(0, (reinvestmentDeduction || 0) * fraction);
+                    const pocketed = Math.min(p, periodDeduction);
+                    const principalAfterDeduction = p - pocketed;
+                    const baseP = depositInterestType === 'simple'
+                        ? Math.max(0, currentCash - pocketed)
+                        : principalAfterDeduction;
+                    const grossInterest = baseP * grossRate;
+                    const taxPaid = grossInterest * (taxRate / 100);
+                    const netInterest = grossInterest - taxPaid;
+                    const reinvested = netInterest - pocketed;
+                    return { grossInterest, taxPaid, netInterest, reinvested, pocketed };
+                }
+
                 const baseP = depositInterestType === 'simple' ? currentCash : p;
                 const grossInterest = baseP * grossRate;
                 const taxPaid = grossInterest * (taxRate / 100);
@@ -605,15 +631,9 @@ export function compareLeverageReturns(budget, loanRate, loanYears, loanFrequenc
                     let pocketed = 0;
                     let reinvested = 0;
                     if (reinvestmentType === 'fixed') {
-                        if (reinvestmentFixedSubMode === 'deduction') {
-                            const periodDeduction = (reinvestmentDeduction || 0) * fraction;
-                            pocketed = Math.min(netInterest, Math.max(0, periodDeduction));
-                            reinvested = netInterest - pocketed;
-                        } else {
-                            const periodTarget = (reinvestmentFixedAmount || 0) * fraction;
-                            reinvested = Math.min(netInterest, Math.max(0, periodTarget));
-                            pocketed = netInterest - reinvested;
-                        }
+                        const periodTarget = (reinvestmentFixedAmount || 0) * fraction;
+                        reinvested = Math.min(netInterest, Math.max(0, periodTarget));
+                        pocketed = netInterest - reinvested;
                     } else {
                         pocketed = netInterest * (1 - (reinvestmentPercentage ?? 100) / 100);
                         reinvested = netInterest - pocketed;

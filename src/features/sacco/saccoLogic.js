@@ -110,7 +110,7 @@ export function simulateSaccoProjection({
     const totalMonthlySweep = monthlyShareSweep + monthlyRegularSweep;
 
     const digitalNetEar = getDigitalNetEar(digitalApr);
-    const digitalMonthlyRate = Math.pow(1 + digitalNetEar, 1 / 12) - 1;
+    const digitalDailyRate = getDigitalNetDailyRate(digitalApr);
 
     const shareNetYield = getShareNetYield(shareGrossDividend);
     const shareMonthlyRate = Math.pow(1 + shareNetYield, 1 / 12) - 1;
@@ -153,26 +153,36 @@ export function simulateSaccoProjection({
         },
     ];
 
+    const MONTH_DAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]; // 365 days/year
+    const dailySweepOut = dailyShareSweep + dailyRegularSweep;
+
     for (let m = 1; m <= totalMonths; m++) {
-        // Compute Share net dividend for the month
+        // Compute monthly Share dividend & Regular interest on opening balances
         const shareDividendEarned = share * shareMonthlyRate;
-        const digitalDividendInflow = dividendDestination === 'digital' ? shareDividendEarned : 0;
+        const regularInterestEarned = regular * regularMonthlyRate;
 
-        // Compound each account for the month and apply net monthly cash flows
-        const nextDigital = digital * (1 + digitalMonthlyRate) + netMonthlyDigitalCash + digitalDividendInflow;
-        if (nextDigital < 0) {
-            digitalDrained = true;
-            digital = 0;
-        } else {
-            digital = nextDigital;
+        const daysInMonth = MONTH_DAYS[(m - 1) % 12];
+        // Run exact calendar daily steps (365 days/yr): deduct daily sweeps BEFORE daily net Digital interest
+        for (let d = 1; d <= daysInMonth; d++) {
+            if (digital - dailySweepOut < 0) {
+                digitalDrained = true;
+            }
+            const digitalAfterSweep = Math.max(0, digital - dailySweepOut);
+            const digitalInterest = digitalAfterSweep * digitalDailyRate;
+            digital = digitalAfterSweep + digitalInterest;
+
+            share += dailyShareSweep;
+            regular += dailyRegularSweep;
         }
 
-        if (dividendDestination === 'share') {
-            share = share + shareDividendEarned + monthlyShareSweep;
+        // End-of-month deposit & dividend/interest credits
+        digital += monthlyDeposit;
+        if (dividendDestination === 'digital') {
+            digital += shareDividendEarned;
         } else {
-            share = share + monthlyShareSweep;
+            share += shareDividendEarned;
         }
-        regular = regular * (1 + regularMonthlyRate) + monthlyRegularSweep;
+        regular += regularInterestEarned;
 
         checkClassA(m, digital, share, regular);
 

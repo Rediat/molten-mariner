@@ -179,7 +179,7 @@ const FxCompare = ({ toggleHelp, toggleSettings, tbillBrokerageRate }) => {
     const [depositInterestType, setDepositInterestType] = useState('compounding'); // 'compounding' or 'simple'
     const [depositCompoundingFreq, setDepositCompoundingFreq] = useState(365); // 365 = Daily
     const [depositTaxRate, setDepositTaxRate] = useState(10);
-    const [depositPayoutTiming, setDepositPayoutTiming] = useState('maturity'); // 'maturity' | 'compounding'
+    const [depositPayoutTiming, setDepositPayoutTiming] = useState('compounding'); // 'maturity' | 'compounding'
     
     // Refs for input focus
     const budgetRef = useRef(null);
