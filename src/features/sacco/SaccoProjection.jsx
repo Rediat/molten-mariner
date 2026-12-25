@@ -38,7 +38,7 @@ const DEFAULTS = {
     years: 3,
     dailyShareSweep: DAILY_SHARE_SWEEP,
     dailyRegularSweep: DAILY_REGULAR_SWEEP,
-    dividendDestination: 'digital',
+    dividendDestination: 'share',
 };
 
 const formatETB = (val) => {
@@ -356,8 +356,8 @@ const SaccoProjection = ({ toggleHelp, toggleSettings }) => {
     );
 
     const classTable = useMemo(
-        () => getClassHierarchyTable(safeShareDividend),
-        [safeShareDividend]
+        () => getClassHierarchyTable(safeShareDividend, dividendDestination),
+        [safeShareDividend, dividendDestination]
     );
 
     const daily30 = useMemo(
@@ -578,7 +578,11 @@ const SaccoProjection = ({ toggleHelp, toggleSettings }) => {
                         max={200}
                         inputRef={shareDividendRef}
                         onLabelClick={focusShareDividend}
-                        subLabel={`${final.shareNetYieldPct.toFixed(1)}% Net`}
+                        subLabel={
+                            dividendDestination === 'share'
+                                ? `${final.shareNetYieldPct.toFixed(1)}% Tax-Free`
+                                : `${final.shareNetYieldPct.toFixed(1)}% Net`
+                        }
                     />
                     <NumberField
                         label="Daily → Share"
@@ -870,7 +874,7 @@ const SaccoProjection = ({ toggleHelp, toggleSettings }) => {
                             • <strong className="text-neutral-200">Daily Sweeps:</strong> {dailyShareSweep} ETB/day ({formatETB(final.monthlyShareSweep)}/mo) to Share + {dailyRegularSweep} ETB/day ({formatETB(final.monthlyRegularSweep)}/mo) to Regular = {formatETB(final.totalMonthlySweep)}/mo total outflow from Digital.
                         </p>
                         <p>
-                            • <strong className="text-neutral-200">Taxes:</strong> 10% withholding tax on Digital &amp; Regular interest; 15% tax on Share dividends (Proclamation No. 1395/2025).
+                            • <strong className="text-neutral-200">Taxes:</strong> 10% withholding tax on Digital &amp; Regular interest; 15% tax on Share dividends when transferred to Digital (exempt when reinvested in Share).
                         </p>
                         <p>
                             • <strong className="text-neutral-200">Regular Account:</strong> 10% nominal compounded semi-annually ({(REGULAR_NET_EAR * 100).toFixed(2)}% net EAR).

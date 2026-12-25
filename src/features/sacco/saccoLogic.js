@@ -32,7 +32,10 @@ export function getDigitalNetEar(aprPct) {
     return Math.pow(1 + getDigitalNetDailyRate(aprPct), 365) - 1;
 }
 
-export function getShareNetYield(grossDividendPct) {
+export function getShareNetYield(grossDividendPct, dividendDestination = 'digital') {
+    if (dividendDestination === 'share') {
+        return grossDividendPct / 100; // 15% dividend tax exempt when reinvested in Share
+    }
     return (grossDividendPct / 100) * (1 - DIVIDEND_TAX_RATE);
 }
 
@@ -68,8 +71,8 @@ export function getQualifiedClass(digitalBalance, shareBalance, regularBalance) 
     return null;
 }
 
-export function getClassHierarchyTable(grossDividendPct) {
-    const shareNet = getShareNetYield(grossDividendPct);
+export function getClassHierarchyTable(grossDividendPct, dividendDestination = 'digital') {
+    const shareNet = getShareNetYield(grossDividendPct, dividendDestination);
     return SACCO_CLASSES.map(cls => {
         const digitalGrossEar = getDigitalGrossEar(cls.apr);
         const digitalNetEar = getDigitalNetEar(cls.apr);
@@ -112,7 +115,7 @@ export function simulateSaccoProjection({
     const digitalNetEar = getDigitalNetEar(digitalApr);
     const digitalDailyRate = getDigitalNetDailyRate(digitalApr);
 
-    const shareNetYield = getShareNetYield(shareGrossDividend);
+    const shareNetYield = getShareNetYield(shareGrossDividend, dividendDestination);
     const shareMonthlyRate = Math.pow(1 + shareNetYield, 1 / 12) - 1;
 
     const regularMonthlyRate = Math.pow(1 + REGULAR_NET_EAR, 1 / 12) - 1;

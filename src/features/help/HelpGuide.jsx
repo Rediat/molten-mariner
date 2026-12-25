@@ -1532,7 +1532,7 @@ const HelpGuide = ({ activeTab = 'tvm' }) => {
                         },
                         {
                             name: 'Share Dividend (%)',
-                            description: 'Gross annual dividend rate on Shares. Net yield is automatically computed after 15% dividend tax (Proclamation No. 1395/2025).'
+                            description: 'Gross annual dividend rate on Shares. The 15% dividend tax applies only when transferred to Digital; dividends reinvested into Share are tax-exempt.'
                         },
                         {
                             name: 'Daily → Share / Daily → Regular',
@@ -1540,7 +1540,7 @@ const HelpGuide = ({ activeTab = 'tvm' }) => {
                         },
                         {
                             name: 'Time Horizon & Dividend Payout',
-                            description: 'Projection length (1–30 years) and whether net Share dividends are transferred to your Digital balance (default) or reinvested into Shares.'
+                            description: 'Projection length (1–30 years) and whether Share dividends are reinvested into Shares tax-free (default) or transferred to your Digital balance (after 15% dividend tax).'
                         }
                     ]}
                 />
@@ -1548,7 +1548,7 @@ const HelpGuide = ({ activeTab = 'tvm' }) => {
                 <InfoBox type="formula">
                     <strong>After-Tax Effective Rates (365-Day Calendar Year):</strong><br />
                     • <strong>Digital Net Daily Rate:</strong> (APR × 0.90) / 365 (daily sweeps are deducted from Digital <em>before</em> computing daily net interest)<br />
-                    • <strong>Share Net Yield:</strong> Gross Dividend × 0.85 (15% tax)<br />
+                    • <strong>Share Net Yield:</strong> Gross Dividend × 0.85 when transferred to Digital (15% tax); 100% of Gross Dividend when reinvested in Share (tax-exempt)<br />
                     • <strong>Regular Net EAR:</strong> (1 + (10% × 0.90) / 2)<sup>2</sup> − 1 = 9.20%
                 </InfoBox>
 
