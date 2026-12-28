@@ -544,7 +544,51 @@ export function findBreakEvenTbillRate(budget, loanRate, loanYears, loanFrequenc
     return breakEven;
 }
 
-export function compareLeverageReturns(budget, loanRate, loanYears, loanFrequency, customTbillRate, brokerageRate, selectedTenure, leverageAsset = 'tbill', reinvestmentPercentage = 100, depositInterestType = 'compounding', depositCompoundingFreq = 0, depositTaxRate = 0, reinvestmentType = 'percentage', reinvestmentFixedAmount = 0, reinvestmentDeduction = 0, reinvestmentFixedSubMode = 'reinvest', depositPayoutTiming = 'maturity', loanExtraPayment = 0) {
+function calculateRealLoanTotalPayment(amount, rate, termYears, frequency = 12, extraPayment = 0, inflationRate = 0) {
+    const n = termYears * frequency;
+    if (!amount || amount <= 0 || !n || n <= 0) return 0;
+    const pi = Math.max(0, Number(inflationRate) || 0) / 100;
+    const r = rate / 100 / frequency;
+    const extra = Math.max(0, Number(extraPayment) || 0);
+
+    const payment = r === 0
+        ? amount / n
+        : amount * (r * Math.pow(1 + r, n)) / (Math.pow(1 + r, n) - 1);
+
+    if (extra <= 0) {
+        let realTotal = 0;
+        for (let k = 1; k <= n; k++) {
+            const t = k / frequency;
+            realTotal += payment / Math.pow(1 + pi, t);
+        }
+        return realTotal;
+    }
+
+    const scheduledTotal = payment + extra;
+    let balance = amount;
+    let realTotal = 0;
+
+    for (let k = 1; k <= n && balance > 1e-6; k++) {
+        const interest = balance * r;
+        let actualPayment = scheduledTotal;
+        let principalPaid = actualPayment - interest;
+
+        if (principalPaid >= balance) {
+            principalPaid = balance;
+            actualPayment = balance + interest;
+            balance = 0;
+        } else {
+            balance -= principalPaid;
+        }
+
+        const t = k / frequency;
+        realTotal += actualPayment / Math.pow(1 + pi, t);
+    }
+
+    return realTotal;
+}
+
+export function compareLeverageReturns(budget, loanRate, loanYears, loanFrequency, customTbillRate, brokerageRate, selectedTenure, leverageAsset = 'tbill', reinvestmentPercentage = 100, depositInterestType = 'compounding', depositCompoundingFreq = 0, depositTaxRate = 0, reinvestmentType = 'percentage', reinvestmentFixedAmount = 0, reinvestmentDeduction = 0, reinvestmentFixedSubMode = 'reinvest', depositPayoutTiming = 'maturity', loanExtraPayment = 0, inflationRate = 0) {
     const UNIT_FV = 5000;
     const yieldAnnual = customTbillRate;
 
@@ -808,6 +852,50 @@ export function compareLeverageReturns(budget, loanRate, loanYears, loanFrequenc
     const finalMaturityDate = new Date(lastRound.maturityDate.split('-')[0], lastRound.maturityDate.split('-')[1]-1, lastRound.maturityDate.split('-')[2]);
     const accumulatedDays = Math.round((finalMaturityDate - startDate) / (1000 * 60 * 60 * 24));
 
+    const effectiveInflationRate = Math.max(0, Number(inflationRate) || 0);
+    let real = null;
+    if (effectiveInflationRate > 0) {
+        const pi = effectiveInflationRate / 100;
+        const realLoanTotalPayment = calculateRealLoanTotalPayment(
+            budget,
+            loanRate,
+            loanYears,
+            loanFrequency,
+            effectiveExtraPayment,
+            effectiveInflationRate
+        );
+
+        let realTotalWithdrawn = 0;
+        rounds.forEach((r) => {
+            const [ry, rm, rd] = r.maturityDate.split('-').map(Number);
+            const roundMatDate = new Date(ry, rm - 1, rd);
+            const roundDays = Math.max(0, Math.round((roundMatDate - startDate) / (1000 * 60 * 60 * 24)));
+            const df = Math.pow(1 + pi, roundDays / 365);
+            r.realEndValue = r.endValue / df;
+            r.realWithdrawn = r.withdrawn / df;
+            realTotalWithdrawn += r.realWithdrawn;
+        });
+
+        const tEnd = Math.max(0, accumulatedDays / 365);
+        const realFinalValue = (currentCash / Math.pow(1 + pi, tEnd)) + realTotalWithdrawn;
+        const realTotalProfit = realFinalValue - totalInvested;
+        const realTotalROI = totalInvested > 0 ? (realTotalProfit / totalInvested) * 100 : 0;
+        const realNetProfit = realFinalValue - realLoanTotalPayment;
+        const realNetROI = totalInvested > 0 ? (realNetProfit / totalInvested) * 100 : 0;
+
+        real = {
+            inflationRate: effectiveInflationRate,
+            finalValue: realFinalValue,
+            totalProfit: realTotalProfit,
+            totalROI: realTotalROI,
+            loanTotalPayment: realLoanTotalPayment,
+            netProfit: realNetProfit,
+            netROI: realNetROI,
+            isProfitable: realNetProfit > 0,
+            totalWithdrawn: realTotalWithdrawn,
+        };
+    }
+
     return {
         loanResult,
         tbillFinalValue,
@@ -827,6 +915,7 @@ export function compareLeverageReturns(budget, loanRate, loanYears, loanFrequenc
         reinvestmentPercentage,
         reinvestmentFixedAmount,
         reinvestmentDeduction,
+        real,
         startDate: toLocalISO(startDate),
         endDate: toLocalISO(endDate)
     };

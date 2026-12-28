@@ -180,6 +180,8 @@ const FxCompare = ({ toggleHelp, toggleSettings, tbillBrokerageRate }) => {
     const [depositCompoundingFreq, setDepositCompoundingFreq] = useState(365); // 365 = Daily
     const [depositTaxRate, setDepositTaxRate] = useState(10);
     const [depositPayoutTiming, setDepositPayoutTiming] = useState('compounding'); // 'maturity' | 'compounding'
+    const [useInflation, setUseInflation] = useState(false);
+    const [inflationRate, setInflationRate] = useState(15);
     
     // Refs for input focus
     const budgetRef = useRef(null);
@@ -188,6 +190,7 @@ const FxCompare = ({ toggleHelp, toggleSettings, tbillBrokerageRate }) => {
     const loanYearsRef = useRef(null);
     const loanExtraPaymentRef = useRef(null);
     const depositTaxRef = useRef(null);
+    const inflationRateRef = useRef(null);
     const foreignAprRef = useRef(null);
     const localAprRef = useRef(null);
     const foreignTaxRef = useRef(null);
@@ -209,6 +212,7 @@ const FxCompare = ({ toggleHelp, toggleSettings, tbillBrokerageRate }) => {
     const focusLoanYears = useInputFocus(setLoanYears, loanYearsRef, handleClear);
     const focusLoanExtraPayment = useInputFocus(setLoanExtraPaymentInput, loanExtraPaymentRef, handleClear);
     const focusDepositTax = useInputFocus(setDepositTaxRate, depositTaxRef, handleClear);
+    const focusInflationRate = useInputFocus(setInflationRate, inflationRateRef, handleClear);
     const focusForeignApr = useInputFocus(setForeignApr, foreignAprRef, handleClear);
     const focusLocalApr = useInputFocus(setLocalApr, localAprRef, handleClear);
     const focusForeignTax = useInputFocus(setForeignTaxRate, foreignTaxRef, handleClear);
@@ -304,7 +308,8 @@ const FxCompare = ({ toggleHelp, toggleSettings, tbillBrokerageRate }) => {
                 reinvestmentDeduction || 0,
                 reinvestmentFixedSubMode,
                 depositPayoutTiming,
-                leverageAsset === 'deposit' ? resolvedLoanExtraPayment : 0
+                leverageAsset === 'deposit' ? resolvedLoanExtraPayment : 0,
+                useInflation ? Math.max(0, inflationRate || 0) : 0
             );
             setLeverageResult(res);
         } else if (mode === 'deposit') {
@@ -408,6 +413,16 @@ const FxCompare = ({ toggleHelp, toggleSettings, tbillBrokerageRate }) => {
             );
         }
 
+        if (leverageResult.real) {
+            rows.push(
+                ['Annual Inflation Rate', `${leverageResult.real.inflationRate}%`],
+                ['Real Loan Cost (Today ETB)', formatCurrency(leverageResult.real.loanTotalPayment)],
+                ['Real Final Value (Today ETB)', formatCurrency(leverageResult.real.finalValue)],
+                ['Real Net Profit (Today ETB)', formatCurrency(leverageResult.real.netProfit)],
+                ['Real Net ROI', `${leverageResult.real.netROI.toFixed(2)}%`]
+            );
+        }
+
         rows.push(
             [],
             ['Results Summary'],
@@ -495,6 +510,12 @@ const FxCompare = ({ toggleHelp, toggleSettings, tbillBrokerageRate }) => {
             );
         }
 
+        if (leverageResult.real) {
+            summaryLines.push(
+                `Inflation: ${leverageResult.real.inflationRate.toFixed(2)}% | Real Loan Cost: ${formatCurrency(leverageResult.real.loanTotalPayment)} | Real Final: ${formatCurrency(leverageResult.real.finalValue)} | Real Net Profit: ${formatCurrency(leverageResult.real.netProfit)} (${leverageResult.real.netROI.toFixed(2)}%)`
+            );
+        }
+
         const doc = createStandardPDF(`${leverageAsset === 'tbill' ? 'T-Bill' : 'Time Deposit'} Leverage Analysis`, summaryLines, { orientation: 'landscape' });
 
         const head = leverageAsset === 'tbill'
@@ -533,7 +554,7 @@ const FxCompare = ({ toggleHelp, toggleSettings, tbillBrokerageRate }) => {
 
         autoTable(doc, {
             ...STANDARD_TABLE_STYLES,
-            startY: leverageAsset === 'deposit' ? 49 : 44,
+            startY: (leverageAsset === 'deposit' ? 49 : 44) + (leverageResult.real ? 5 : 0),
             head,
             body,
             columnStyles: {
@@ -591,6 +612,16 @@ const FxCompare = ({ toggleHelp, toggleSettings, tbillBrokerageRate }) => {
                 ["Payout / Pocketing Timing", (leverageResult.depositPayoutTiming || depositPayoutTiming) === 'maturity' ? "End of Term" : "Each Compounding Period"],
                 ["Tax / Deduction Rate", `${depositTaxRate}%`],
                 ["Total Tax Paid", leverageResult.accumulatedTaxPaid || 0]
+            );
+        }
+
+        if (leverageResult.real) {
+            data.push(
+                ["Annual Inflation Rate", `${leverageResult.real.inflationRate}%`],
+                ["Real Loan Cost (Today ETB)", leverageResult.real.loanTotalPayment],
+                ["Real Final Value (Today ETB)", leverageResult.real.finalValue],
+                ["Real Net Profit (Today ETB)", leverageResult.real.netProfit],
+                ["Real Net ROI", `${leverageResult.real.netROI.toFixed(2)}%`]
             );
         }
 
@@ -1397,6 +1428,46 @@ const FxCompare = ({ toggleHelp, toggleSettings, tbillBrokerageRate }) => {
                                 </div>
                             </div>
                         )}
+                        {/* Optional Inflation Adjustment Row */}
+                        <div className="border-t border-neutral-700/50 pt-1.5 flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2 min-w-0">
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setUseInflation(prev => !prev);
+                                        handleClear();
+                                    }}
+                                    className={`px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider rounded border transition-all whitespace-nowrap ${useInflation ? 'bg-amber-500/20 border-amber-500/40 text-amber-400' : 'bg-neutral-900 border-neutral-700 text-neutral-400 hover:text-white'}`}
+                                >
+                                    Inflation {useInflation ? 'On' : 'Off'}
+                                </button>
+                                {useInflation ? (
+                                    <label
+                                        onClick={focusInflationRate}
+                                        className="text-[9px] uppercase tracking-wider text-neutral-400 font-bold cursor-pointer hover:text-emerald-400 transition-colors select-none truncate"
+                                    >
+                                        Annual Rate (%)
+                                    </label>
+                                ) : (
+                                    <span className="text-[9px] text-neutral-500 truncate">
+                                        Optional real-value adjustment
+                                    </span>
+                                )}
+                            </div>
+                            {useInflation && (
+                                <FormattedNumberInput
+                                    ref={inflationRateRef}
+                                    value={inflationRate}
+                                    onChange={(e) => {
+                                        const val = parseFloat(e.target.value.replace(/,/g, ''));
+                                        setInflationRate(isNaN(val) ? 0 : Math.max(0, val));
+                                        handleClear();
+                                    }}
+                                    decimals={2}
+                                    className="bg-neutral-900 border border-neutral-700 rounded-md text-white text-[11px] p-1 focus:outline-none focus:border-amber-500 w-24 shrink-0 font-mono text-right"
+                                />
+                            )}
+                        </div>
                     </div>
                 )}
 
@@ -1927,6 +1998,9 @@ const FxCompare = ({ toggleHelp, toggleSettings, tbillBrokerageRate }) => {
                                                     <div className="flex justify-between"><span className="text-[9px] text-emerald-400/90 uppercase font-bold">Int. Saved</span><span className="text-[10px] text-emerald-400 font-mono font-bold">+{formatCurrency(leverageResult.loanResult.interestSaved)}</span></div>
                                                 )}
                                                 <div className="flex justify-between"><span className="text-[9px] text-neutral-500 uppercase">Total Repayment</span><span className="text-[10px] text-red-400 font-black font-mono">{formatCurrency(leverageResult.loanResult.totalPayment)}</span></div>
+                                                {leverageResult.real && (
+                                                    <div className="flex justify-between pt-1 border-t border-neutral-700/40"><span className="text-[9px] text-amber-400/90 uppercase font-bold">Real Cost</span><span className="text-[10px] text-amber-400 font-bold font-mono">{formatCurrency(leverageResult.real.loanTotalPayment)}</span></div>
+                                                )}
                                             </div>
                                         </div>
                                         {/* Asset Summary */}
@@ -1944,6 +2018,9 @@ const FxCompare = ({ toggleHelp, toggleSettings, tbillBrokerageRate }) => {
                                                     <div className="flex justify-between"><span className="text-[9px] text-amber-500/90 font-bold uppercase">Total Pocketed</span><span className="text-[10px] text-amber-400 font-mono font-bold">+{formatCurrency(leverageResult.totalWithdrawn)}</span></div>
                                                 )}
                                                 <div className="flex justify-between"><span className="text-[9px] text-neutral-500 uppercase">Final Value</span><span className="text-[10px] text-emerald-400 font-black font-mono">{formatCurrency(leverageResult.tbillFinalValue)}</span></div>
+                                                {leverageResult.real && (
+                                                    <div className="flex justify-between pt-1 border-t border-neutral-700/40"><span className="text-[9px] text-amber-400/90 uppercase font-bold">Real Value</span><span className="text-[10px] text-amber-400 font-bold font-mono">{formatCurrency(leverageResult.real.finalValue)}</span></div>
+                                                )}
                                             </div>
                                         </div>
                                         {/* Net Result */}
@@ -1960,6 +2037,22 @@ const FxCompare = ({ toggleHelp, toggleSettings, tbillBrokerageRate }) => {
                                                      {((leverageResult.netProfit / budget) * 100).toFixed(2)}%
                                                  </span>
                                              </div>
+                                             {leverageResult.real && (
+                                                 <div className="mt-1.5 pt-1.5 border-t border-neutral-700/40 space-y-1">
+                                                     <div className="flex justify-between items-center">
+                                                         <span className="text-[9px] font-bold text-amber-400 uppercase tracking-wider">Real Net Profit ({leverageResult.real.inflationRate}% Infl.)</span>
+                                                         <span className={`text-xs font-black font-mono ${leverageResult.real.isProfitable ? 'text-emerald-400' : 'text-red-400'}`}>
+                                                             {leverageResult.real.isProfitable ? '+' : ''}{formatCurrency(leverageResult.real.netProfit)}
+                                                         </span>
+                                                     </div>
+                                                     <div className="flex justify-between items-center">
+                                                         <span className="text-[9px] text-neutral-500 uppercase">Real Net ROI (Today's ETB)</span>
+                                                         <span className={`text-[10px] font-bold font-mono ${leverageResult.real.isProfitable ? 'text-emerald-400' : 'text-red-400'}`}>
+                                                             {leverageResult.real.netROI.toFixed(2)}%
+                                                         </span>
+                                                     </div>
+                                                 </div>
+                                             )}
                                              <div className="flex justify-between items-center mt-1.5 pt-1.5 border-t border-neutral-700/30">
                                                  <span className="text-[9px] text-neutral-500 uppercase">Break-even {leverageAsset === 'tbill' ? 'T-Bill' : 'Deposit'} Rate</span>
                                                  <span className="text-[10px] font-bold font-mono text-amber-400">

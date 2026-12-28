@@ -16,6 +16,8 @@ import {
     X,
 } from 'lucide-react';
 import FormattedNumberInput from '../../components/FormattedNumberInput';
+import { CalculateIcon } from '../../components/Icons';
+import AwaitingCalculation from '../../components/AwaitingCalculation';
 import { useInputFocus } from '../../hooks/useInputFocus';
 import {
     simulateSaccoProjection,
@@ -292,11 +294,31 @@ const SaccoProjection = ({ toggleHelp, toggleSettings }) => {
     const [dailyShareSweep, setDailyShareSweep] = useState(DEFAULTS.dailyShareSweep);
     const [dailyRegularSweep, setDailyRegularSweep] = useState(DEFAULTS.dailyRegularSweep);
     const [dividendDestination, setDividendDestination] = useState(DEFAULTS.dividendDestination);
+    const [useInflation, setUseInflation] = useState(false);
+    const [inflationRate, setInflationRate] = useState(15);
 
     const [showClasses, setShowClasses] = useState(false);
     const [showTable, setShowTable] = useState(false);
     const [showAssumptions, setShowAssumptions] = useState(false);
     const [showDailyModal, setShowDailyModal] = useState(false);
+    const [hasCalculated, setHasCalculated] = useState(false);
+
+    useEffect(() => {
+        setHasCalculated(false);
+    }, [
+        startingDigital,
+        startingShare,
+        startingRegular,
+        monthlyDeposit,
+        digitalApr,
+        shareGrossDividend,
+        years,
+        dailyShareSweep,
+        dailyRegularSweep,
+        dividendDestination,
+        useInflation,
+        inflationRate,
+    ]);
 
     useEffect(() => {
         if (!showDailyModal) return;
@@ -317,6 +339,7 @@ const SaccoProjection = ({ toggleHelp, toggleSettings }) => {
     const dailyShareRef = useRef(null);
     const dailyRegularRef = useRef(null);
     const yearsRef = useRef(null);
+    const inflationRef = useRef(null);
 
     const focusDigital = useInputFocus(setStartingDigital, digitalRef);
     const focusShare = useInputFocus(setStartingShare, shareRef);
@@ -327,6 +350,7 @@ const SaccoProjection = ({ toggleHelp, toggleSettings }) => {
     const focusDailyShare = useInputFocus(setDailyShareSweep, dailyShareRef);
     const focusDailyRegular = useInputFocus(setDailyRegularSweep, dailyRegularRef);
     const focusYears = useInputFocus(setYears, yearsRef);
+    const focusInflation = useInputFocus(setInflationRate, inflationRef);
 
     const safeDigital = startingDigital ?? 0;
     const safeShare = startingShare ?? 0;
@@ -378,6 +402,42 @@ const SaccoProjection = ({ toggleHelp, toggleSettings }) => {
 
     const { final, yearlyPoints } = projection;
 
+    const safeInflationRate = useInflation ? Math.max(0, inflationRate ?? 0) : 0;
+    const inflFactor = safeInflationRate > 0 ? Math.pow(1 + safeInflationRate / 100, safeYears) : 1;
+    const realTotal = final.total / inflFactor;
+    const realDigital = final.digital / inflFactor;
+    const realShare = final.share / inflFactor;
+    const realRegular = final.regular / inflFactor;
+    const totalContributed = final.total - final.netProfit;
+    const realNetProfit = realTotal - totalContributed;
+    const realRoiPct = totalContributed > 0 ? (realNetProfit / totalContributed) * 100 : 0;
+
+    const displayFinal = safeInflationRate > 0
+        ? {
+            ...final,
+            total: realTotal,
+            digital: realDigital,
+            share: realShare,
+            regular: realRegular,
+            netProfit: realNetProfit,
+            roiPct: realRoiPct,
+        }
+        : final;
+
+    const displayYearlyPoints = useMemo(() => {
+        if (safeInflationRate <= 0) return yearlyPoints;
+        return yearlyPoints.map((pt) => {
+            const factor = Math.pow(1 + safeInflationRate / 100, pt.year);
+            return {
+                ...pt,
+                digital: pt.digital / factor,
+                share: pt.share / factor,
+                regular: pt.regular / factor,
+                total: pt.total / factor,
+            };
+        });
+    }, [yearlyPoints, safeInflationRate]);
+
     const handleReset = () => {
         setStartingDigital(DEFAULTS.startingDigital);
         setStartingShare(DEFAULTS.startingShare);
@@ -389,6 +449,8 @@ const SaccoProjection = ({ toggleHelp, toggleSettings }) => {
         setDailyShareSweep(DEFAULTS.dailyShareSweep);
         setDailyRegularSweep(DEFAULTS.dailyRegularSweep);
         setDividendDestination(DEFAULTS.dividendDestination);
+        setUseInflation(false);
+        setInflationRate(15);
     };
 
     const cycleApr = (direction) => {
@@ -410,9 +472,9 @@ const SaccoProjection = ({ toggleHelp, toggleSettings }) => {
     const meetsStartingRegular = safeRegular >= requiredStartingRegular;
 
     return (
-        <div className="space-y-4 pb-4">
+        <div className="flex flex-col h-full relative">
             {/* Header */}
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between shrink-0 pb-3">
                 <div className="flex items-center gap-2">
                     <PiggyBank size={20} className="text-primary-500" />
                     <div>
@@ -456,6 +518,8 @@ const SaccoProjection = ({ toggleHelp, toggleSettings }) => {
                 </div>
             </div>
 
+            {/* Scrollable Body */}
+            <div className="flex-1 overflow-y-auto space-y-4 pb-4 pr-1 scrollbar-hide">
             {/* Data Entry Panel */}
             <div className="bg-neutral-900/70 rounded-2xl p-3.5 border border-neutral-700/70 space-y-3">
                 <div className="flex items-center justify-between">
@@ -463,7 +527,7 @@ const SaccoProjection = ({ toggleHelp, toggleSettings }) => {
                         <TrendingUp size={14} className="text-primary-500" />
                         Balances &amp; Parameters
                     </h3>
-                    <span className="text-[10px] text-neutral-500">Live updates</span>
+                    <span className="text-[10px] text-neutral-500">Click Calculate</span>
                 </div>
 
                 <div className="grid grid-cols-2 gap-2.5">
@@ -649,18 +713,94 @@ const SaccoProjection = ({ toggleHelp, toggleSettings }) => {
                         </div>
                     </div>
                 </div>
+
+                {/* Optional Inflation Adjustment */}
+                <div className="border-t border-neutral-800 pt-2.5 flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                        <button
+                            type="button"
+                            onClick={() => setUseInflation((v) => !v)}
+                            className={`px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider rounded-lg border transition-all whitespace-nowrap ${
+                                useInflation
+                                    ? 'bg-amber-500/20 border-amber-500/40 text-amber-400'
+                                    : 'bg-neutral-950 border-neutral-700 text-neutral-400 hover:text-white'
+                            }`}
+                        >
+                            Inflation {useInflation ? 'On' : 'Off'}
+                        </button>
+                        {useInflation ? (
+                            <label
+                                onClick={focusInflation}
+                                className="text-[11px] text-neutral-400 hover:text-white font-medium cursor-pointer transition-colors select-none truncate"
+                                title="Click to clear and enter a new value"
+                            >
+                                Annual Rate (%)
+                            </label>
+                        ) : (
+                            <span className="text-[10px] text-neutral-500 truncate">
+                                Optional real-value adjustment
+                            </span>
+                        )}
+                    </div>
+                    {useInflation && (
+                        <div className="relative flex items-center w-24 shrink-0">
+                            <FormattedNumberInput
+                                ref={inflationRef}
+                                value={inflationRate}
+                                decimals={1}
+                                onChange={(e) => {
+                                    const raw = e.target.value;
+                                    if (raw === '') {
+                                        setInflationRate(null);
+                                        return;
+                                    }
+                                    const parsed = parseFloat(raw);
+                                    if (!Number.isFinite(parsed)) return;
+                                    setInflationRate(Math.max(0, Math.min(200, parsed)));
+                                }}
+                                className="w-full bg-neutral-950 border border-neutral-700 rounded-xl py-1.5 pl-2.5 pr-6 text-xs font-bold text-white text-right tabular-nums focus:outline-none focus:border-amber-500 transition-colors"
+                            />
+                            <span className="absolute right-2 text-[10px] font-bold text-neutral-500 pointer-events-none">
+                                %
+                            </span>
+                        </div>
+                    )}
+                </div>
+
+                {/* Calculate Button */}
+                <button
+                    type="button"
+                    onClick={() => setHasCalculated(true)}
+                    className="w-full bg-gradient-to-r from-primary-600 to-primary-500 text-neutral-900 font-black text-sm py-2.5 rounded-xl shadow-lg shadow-primary-900/20 active:scale-[0.98] transition-all hover:brightness-110 flex items-center justify-center gap-2 uppercase tracking-widest"
+                >
+                    <CalculateIcon className="w-4 h-4" />
+                    Calculate
+                </button>
             </div>
 
+            {!hasCalculated ? (
+                <div className="h-[140px]">
+                    <AwaitingCalculation Icon={PiggyBank} />
+                </div>
+            ) : (
+                <>
             {/* Hero Summary Card */}
             <div className="bg-gradient-to-br from-neutral-900 to-neutral-900/70 rounded-2xl p-4 border border-neutral-700 space-y-3">
                 <div className="flex items-start justify-between gap-2">
                     <div>
                         <p className="text-[10px] font-bold uppercase tracking-wider text-neutral-400">
-                            Projected Total Wealth ({years} {years === 1 ? 'Yr' : 'Yrs'})
+                            {safeInflationRate > 0
+                                ? `Real Total Wealth (${years} ${years === 1 ? 'Yr' : 'Yrs'} · ${safeInflationRate}% Infl.)`
+                                : `Projected Total Wealth (${years} ${years === 1 ? 'Yr' : 'Yrs'})`}
                         </p>
                         <p className="text-2xl font-extrabold text-emerald-400 tabular-nums mt-0.5">
-                            {formatETB(final.total)}
+                            {formatETB(displayFinal.total)}
                         </p>
+                        {safeInflationRate > 0 && (
+                            <p className="text-[10px] font-semibold text-neutral-400 tabular-nums mt-0.5">
+                                Nominal: {formatETB(final.total)}
+                            </p>
+                        )}
                     </div>
                     <div
                         className={`px-2.5 py-1 rounded-full text-[10px] font-bold flex items-center gap-1 border ${
@@ -679,12 +819,14 @@ const SaccoProjection = ({ toggleHelp, toggleSettings }) => {
                 {/* Net Profit & Share-to-Digital Ratio */}
                 <div className="grid grid-cols-2 gap-2 pt-1 border-t border-neutral-800">
                     <div className="bg-neutral-800/60 rounded-xl p-2.5">
-                        <p className="text-[10px] text-neutral-400">Total Net Profit</p>
-                        <p className="text-sm font-bold text-white tabular-nums">
-                            {formatETB(final.netProfit)}
+                        <p className="text-[10px] text-neutral-400">
+                            {safeInflationRate > 0 ? 'Real Net Profit' : 'Total Net Profit'}
                         </p>
-                        <p className="text-[10px] text-emerald-400 tabular-nums">
-                            +{final.roiPct.toFixed(1)}% net ROI
+                        <p className={`text-sm font-bold tabular-nums ${displayFinal.netProfit >= 0 ? 'text-white' : 'text-red-400'}`}>
+                            {formatETB(displayFinal.netProfit)}
+                        </p>
+                        <p className={`text-[10px] tabular-nums ${displayFinal.roiPct >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
+                            {displayFinal.roiPct >= 0 ? '+' : ''}{displayFinal.roiPct.toFixed(1)}% {safeInflationRate > 0 ? 'real ROI' : 'net ROI'}
                         </p>
                     </div>
                     <div className="bg-neutral-800/60 rounded-xl p-2.5">
@@ -703,29 +845,34 @@ const SaccoProjection = ({ toggleHelp, toggleSettings }) => {
                     <div className="bg-neutral-950/60 rounded-xl p-2 border border-sky-500/20">
                         <p className="text-[9px] text-sky-400 font-bold uppercase">Digital</p>
                         <p className="text-xs font-bold text-white tabular-nums mt-0.5">
-                            {formatETB(final.digital)}
+                            {formatETB(displayFinal.digital)}
                         </p>
                         <p className="text-[9px] text-neutral-500">
-                            {final.netMonthlyDigitalCash >= 0 ? '+' : ''}
-                            {final.netMonthlyDigitalCash.toLocaleString('en-US')}/mo
+                            {safeInflationRate > 0
+                                ? `Nom: ${formatCompactETB(final.digital)}`
+                                : `${final.netMonthlyDigitalCash >= 0 ? '+' : ''}${final.netMonthlyDigitalCash.toLocaleString('en-US')}/mo`}
                         </p>
                     </div>
                     <div className="bg-neutral-950/60 rounded-xl p-2 border border-amber-500/20">
                         <p className="text-[9px] text-amber-400 font-bold uppercase">Share</p>
                         <p className="text-xs font-bold text-white tabular-nums mt-0.5">
-                            {formatETB(final.share)}
+                            {formatETB(displayFinal.share)}
                         </p>
                         <p className="text-[9px] text-neutral-500">
-                            +{final.monthlyShareSweep.toLocaleString('en-US')}/mo
+                            {safeInflationRate > 0
+                                ? `Nom: ${formatCompactETB(final.share)}`
+                                : `+${final.monthlyShareSweep.toLocaleString('en-US')}/mo`}
                         </p>
                     </div>
                     <div className="bg-neutral-950/60 rounded-xl p-2 border border-violet-500/20">
                         <p className="text-[9px] text-violet-400 font-bold uppercase">Regular</p>
                         <p className="text-xs font-bold text-white tabular-nums mt-0.5">
-                            {formatETB(final.regular)}
+                            {formatETB(displayFinal.regular)}
                         </p>
                         <p className="text-[9px] text-neutral-500">
-                            +{final.monthlyRegularSweep.toLocaleString('en-US')}/mo
+                            {safeInflationRate > 0
+                                ? `Nom: ${formatCompactETB(final.regular)}`
+                                : `+${final.monthlyRegularSweep.toLocaleString('en-US')}/mo`}
                         </p>
                     </div>
                 </div>
@@ -755,7 +902,9 @@ const SaccoProjection = ({ toggleHelp, toggleSettings }) => {
             )}
 
             {/* Interactive Chart */}
-            <ProjectionChart points={yearlyPoints} />
+            <ProjectionChart points={displayYearlyPoints} />
+                </>
+            )}
 
             {/* Collapsible: Class F-A Hierarchy */}
             <div className="bg-neutral-900/70 rounded-2xl border border-neutral-700/70 overflow-hidden">
@@ -836,7 +985,7 @@ const SaccoProjection = ({ toggleHelp, toggleSettings }) => {
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-neutral-800/70 tabular-nums text-neutral-300">
-                                {yearlyPoints.map((pt) => (
+                                {displayYearlyPoints.map((pt) => (
                                     <tr key={pt.year}>
                                         <td className="py-1.5 font-bold text-neutral-400">{pt.year}</td>
                                         <td className="py-1.5 text-right text-sky-400">
@@ -888,6 +1037,7 @@ const SaccoProjection = ({ toggleHelp, toggleSettings }) => {
                         </p>
                     </div>
                 )}
+            </div>
             </div>
 
             {/* 30-Day Daily Balances Modal */}

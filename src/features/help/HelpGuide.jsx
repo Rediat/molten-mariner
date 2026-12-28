@@ -205,7 +205,7 @@ const HelpGuide = ({ activeTab = 'tvm' }) => {
                         { name: 'PV', description: 'Present Value - the current lump sum amount. Includes an inline pin button to toggle the inserted value between positive (+) and negative (-).' },
                         { name: 'PMT', description: 'Payment Amount - periodic payment amount. Includes an inline pin button to toggle the inserted value between positive (+) and negative (-).' },
                         { name: 'FV', description: 'Future Value - the target amount at the end' },
-                        { name: 'Deduction %', description: 'Tax or withholding percentage (default 10%). Includes an inline pin button toggle between "Maturity" (deducted at the end of the term from gross accumulated interest) and "Compounding" (deducted continuously during each compounding cycle at net rate).' },
+                        { name: 'Deduction % / Inflation %', description: 'Use the inline toggle button to switch between Deduction (tax/withholding %, default 10%, with Maturity vs Compounding timing) and Inflation (annual inflation %, default 15%, for real purchasing power analysis).' },
                         { name: 'Gross / Net Interest', description: 'Total interest over the period (label toggles between Gross Interest and Net Interest depending on selected mode)' },
                         { name: 'ΣPmt', description: 'Total Payment - shows PMT × N when PV and PMT have opposite signs, otherwise PV + PMT × N (read only)' }
                     ]} />
@@ -224,7 +224,7 @@ const HelpGuide = ({ activeTab = 'tvm' }) => {
                     <p className="font-bold text-white text-xs uppercase tracking-wider mb-2">Advanced Features:</p>
                     <FieldList fields={[
                         { name: 'Total Interest Targeting', description: 'You can explicitly set a target Total Interest amount, and the calculator will reverse-solve for PV, PMT, FV, I/Y, or Periods to match that exact interest amount. The constraint solver respects your Simple vs Compound interest selection. You can toggle between GROSS and NET interest targeting next to the label (which toggles the label itself between Gross Interest and Net Interest), and the entered interest amount will automatically convert on the fly.' },
-                        { name: 'Tax Deduction & Net Returns', description: 'If a Deduction/Tax % is specified, you can choose the deduction timing via the pin toggle button (Maturity vs Compounding). "Maturity" deducts tax at the end of the investment horizon from the accumulated gross profit, whereas "Compounding" continuously deducts withholding tax on every compounding period (compounding at the net interest rate). The results breakdown shows Tax Paid, Net Interest, and Actual Net Future Value.' },
+                        { name: 'Tax Deduction & Inflation Mode', description: 'Toggle the Deduction/Inflation button on the Deduction % row to switch between after-tax returns (Tax Paid, Net Interest, Actual Net Future Value with Maturity vs Compounding timing) and inflation-adjusted returns (Real Annual Rate via Fisher equation, Purchasing Power Loss, and Real Future Value in today\'s money).' },
                         { name: 'Advanced Frequency Mode', description: 'Click the Settings icon to decouple Payment Frequency (Payments) from Compounding Frequency (Compounds) for complex loan or investment scenarios.' },
                         { name: 'Interest Ratio Display', description: 'When Total Interest is calculated, the label shows what percentage of your final/initial value is made up of pure interest.' }
                     ]} />
@@ -327,6 +327,7 @@ const HelpGuide = ({ activeTab = 'tvm' }) => {
                         { name: 'Interest Rate', description: 'Annual interest rate as a percentage' },
                         { name: 'Loan Term', description: 'Length of the loan in years' },
                         { name: 'Extra / Total Payment', description: 'Use the inline EXTRA / TOTAL toggle next to the label to either enter an extra principal amount added on top of each regular payment (Extra Payment) or enter your desired total periodic payment to automatically compute the extra portion above the regular payment (Total Payment). Switching modes converts the value automatically, and the sublabel shows live regular, extra, or total previews.' },
+                        { name: 'Inflation (Optional)', description: 'Toggle Inflation On/Off to enter an annual inflation rate (%) and discount each scheduled periodic loan payment into today\'s purchasing power.' },
                         { name: 'Frequency', description: 'Payment frequency (monthly, bi-weekly, etc.) selected in the top-right header' }
                     ]} />
                 </div>
@@ -347,7 +348,7 @@ const HelpGuide = ({ activeTab = 'tvm' }) => {
                     <ul className="space-y-1 text-xs">
                         <li>• <strong>Periodic / Total Periodic Payment:</strong> The required periodic installment. When an extra payment is active, displays the total periodic payment along with a <em>Reg + Extra</em> breakdown.</li>
                         <li>• <strong>Total Interest & Savings:</strong> Total interest paid over the life of the loan, plus an emerald <em>Saved</em> amount whenever extra payments reduce interest.</li>
-                        <li>• <strong>Total Cost:</strong> Total principal plus interest paid.</li>
+                        <li>• <strong>Total Cost:</strong> Total principal plus interest paid. When optional Inflation is enabled, both Total Interest and Total Cost also show <em>Real (X%)</em> inflation-adjusted figures in today's purchasing power (also included in CSV, Excel, and PDF exports).</li>
                         <li>• <strong>Periods (Paid / Left) & Time Saved:</strong> Shows payments made vs remaining periods until actual payoff (`Paid / Left`), plus total time or periods saved when paid off early.</li>
                         <li>• <strong>Interest Paid to Date:</strong> Total interest paid up to the selected tracking period/date (only shown if payments made &gt; 0).</li>
                         <li>• <strong>Principal Paid to Date:</strong> Total principal paid (including extra principal) up to the selected tracking period/date (only shown if payments made &gt; 0).</li>
@@ -989,7 +990,8 @@ const HelpGuide = ({ activeTab = 'tvm' }) => {
                         { name: 'Extra / Total Payment', description: '(Leverage Deposit only) Optional extra periodic payment toward the loan principal. Toggle between Extra Payment and Total Payment with live regular/extra/total previews; the deposit still runs for the full Term (YR).' },
                         { name: 'Reinvestment Strategy & Payout Timing', description: '(Leverage Mode only) Choose between % Rate (compact < / > steppers and direct input) and Fixed (Reinvest vs Deduct). For Deposits, click the inline payout pill to switch between "End of Term" and "Compounding".' },
                         { name: 'Rate Source', description: '(Deposit & Compare All Modes) Select whether to use unofficial parallel (Black) market rates or official bank exchange rates.' },
-                        { name: 'Deposit Settings', description: '(Leverage Deposit only) Configure Interest Type (Simple vs Compounding), Compounds frequency, and Deduction (%) rate.' }
+                        { name: 'Deposit Settings', description: '(Leverage Deposit only) Configure Interest Type (Simple vs Compounding), Compounds frequency, and Deduction (%) rate.' },
+                        { name: 'Inflation (Optional)', description: '(Leverage Mode only) Toggle Inflation On/Off to enter an annual inflation rate (%). Discounts both periodic loan payments and investment proceeds (withdrawn cash at each round\'s maturity and final balance) into today\'s ETB.' }
                     ]} />
                 </div>
 
@@ -999,7 +1001,7 @@ const HelpGuide = ({ activeTab = 'tvm' }) => {
                         { name: 'Winner Badge', description: 'Identifies which strategy (T-Bill or Asset) yielded higher profit over the horizon' },
                         { name: 'End Value', description: 'The final ETB value received (compounded in Rolling mode). In Leverage mode, this includes the final matured investment balance plus all accumulated pocketed cash.' },
                         { name: 'Break-even Rate', description: 'The critical rate where strategies yield zero net advantage. In Rolling mode, it shows the asset price required to match T-Bills; in Leverage mode, it shows the T-Bill or Deposit rate required to cover total loan repayment (automatically lowered when extra loan payments save interest).' },
-                        { name: 'Loan Cost & Accelerated Payoff', description: '(Leverage Mode) Shows regular periodic payment, total interest, and total repayment. When extra loan payments are applied in Deposit leverage, also displays Extra Pmt, Total Pmt, accelerated Payoff periods, and Interest Saved (and includes them in CSV, Excel, and PDF exports).' },
+                        { name: 'Loan Cost & Accelerated Payoff', description: '(Leverage Mode) Shows regular periodic payment, total interest, and total repayment. When extra loan payments are applied in Deposit leverage, also displays Extra Pmt, Total Pmt, accelerated Payoff periods, and Interest Saved (and includes them in CSV, Excel, and PDF exports). When optional Inflation is enabled, also displays Real Cost, Real Value, Real Net Profit, and Real Net ROI (Today\'s ETB) alongside nominal figures and in all exports.' },
                         { name: 'Strategy Breakdown', description: 'A detailed log showing the Auction Date, Maturity, Yield, Quantity, Profit (Net Interest for Deposits), and Leftover Cash for every reinvestment round. Displays the exact breakdown of Reinvested, Deduction, and Pocketed cash. If a Deduction is applied to Deposits, it also breaks down each round\'s Gross Interest and Tax Paid.' }
                     ]} />
                 </div>
@@ -1541,6 +1543,10 @@ const HelpGuide = ({ activeTab = 'tvm' }) => {
                         {
                             name: 'Time Horizon & Dividend Payout',
                             description: 'Projection length (1–30 years) and whether Share dividends are reinvested into Shares tax-free (default) or transferred to your Digital balance (after 15% dividend tax).'
+                        },
+                        {
+                            name: 'Inflation (Optional) & Calculate',
+                            description: 'Toggle Inflation On/Off to enter an annual inflation rate (%). Click Calculate to display the projection — when Inflation is On, Total Wealth, Net Profit, ROI, account balances, the interactive chart, and the Year-by-Year table all update to real (today\'s ETB) values with nominal figures shown for reference.'
                         }
                     ]}
                 />

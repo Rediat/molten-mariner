@@ -26,7 +26,8 @@ const DEFAULT_VALUES = {
     pv: -3000000,
     pmt: 0,
     fv: 0,
-    deductionPercent: 10
+    deductionPercent: 10,
+    inflationPercent: 15
 };
 
 const calcTVMFactors = (rate, n, isBeginMode, interestType = 'COMPOUND') => {
@@ -73,6 +74,7 @@ const TVMCalculator = ({ toggleHelp, toggleSettings }) => {
     const [totalInterest, setTotalInterest] = useState(0);
     const [showHistory, setShowHistory] = useState(false);
     const [tiMode, setTiMode] = useState('GROSS');
+    const [adjustmentMode, setAdjustmentMode] = useState('deduction'); // 'deduction' | 'inflation'
     const [deductionTiming, setDeductionTiming] = useState('compounding'); // 'compounding' | 'maturity'
 
     // Refs for each input field to support focusing after "Clear on Label"
@@ -96,7 +98,10 @@ const TVMCalculator = ({ toggleHelp, toggleSettings }) => {
     const focusPMT = useInputFocus((val) => setValues(prev => ({ ...prev, pmt: val })), inputRefs.pmt, clearResults);
     const focusFV = useInputFocus((val) => setValues(prev => ({ ...prev, fv: val })), inputRefs.fv, clearResults);
     const focusTI = useInputFocus(setTotalInterest, inputRefs.totalInterest, clearResults);
-    const focusDP = useInputFocus((val) => setValues(prev => ({ ...prev, deductionPercent: val })), inputRefs.deductionPercent, clearResults);
+    const focusDP = useInputFocus((val) => setValues(prev => ({
+        ...prev,
+        [adjustmentMode === 'inflation' ? 'inflationPercent' : 'deductionPercent']: val
+    })), inputRefs.deductionPercent, clearResults);
 
     const focusHandlers = {
         n: focusN,
@@ -165,7 +170,7 @@ const TVMCalculator = ({ toggleHelp, toggleSettings }) => {
             let calcValues = { ...values };
             const useTIConstraint = totalInterest !== null && totalInterest !== undefined && totalInterest !== 0 && target !== 'totalInterest';
 
-            const taxRate = values.deductionPercent || 0;
+            const taxRate = adjustmentMode === 'deduction' ? (values.deductionPercent || 0) : 0;
             if (useTIConstraint) {
                 const effectiveTI = getEffectiveTI(totalInterest, calcValues, target);
                 const grossTI = (tiMode === 'NET' && taxRate < 100) ? effectiveTI / (1 - taxRate / 100) : effectiveTI;
@@ -375,8 +380,9 @@ const TVMCalculator = ({ toggleHelp, toggleSettings }) => {
     const pvPmtDifferentSigns = (pv > 0 && pmt < 0) || (pv < 0 && pmt > 0);
     const totalPMT = pvPmtDifferentSigns ? (pmt * n) : (pv + (pmt * n));
 
-    // Tax Deduction Calculations (tax deducted out during compounding process)
-    const taxRate = values.deductionPercent || 0;
+    // Tax Deduction / Inflation Calculations
+    const taxRate = adjustmentMode === 'deduction' ? (values.deductionPercent || 0) : 0;
+    const inflRate = adjustmentMode === 'inflation' ? Math.max(0, values.inflationPercent || 0) : 0;
 
     // Build unified gross values incorporating the solved target value
     const grossValues = {
@@ -392,6 +398,15 @@ const TVMCalculator = ({ toggleHelp, toggleSettings }) => {
 
     const currentFV = grossValues.fv;
     const grossInterest = (grossValues.pv || 0) + (grossValues.pmt || 0) * (grossValues.n || 0) + currentFV;
+
+    // Inflation (Real Value) Calculations
+    const termYears = frequency > 0 ? (grossValues.n || 0) / frequency : 0;
+    const inflFactor = inflRate > 0 ? Math.pow(1 + inflRate / 100, termYears) : 1;
+    const realFV = inflFactor > 0 ? currentFV / inflFactor : currentFV;
+    const purchasingPowerLoss = Math.abs(currentFV) - Math.abs(realFV);
+    const realAnnualRate = inflRate > 0
+        ? (((1 + (grossValues.i || 0) / 100) / (1 + inflRate / 100)) - 1) * 100
+        : (grossValues.i || 0);
 
     const netRate = (grossValues.i || 0) * (1 - taxRate / 100);
     const effectiveCY = showAdvanced ? compoundingFrequency : frequency;
@@ -448,6 +463,9 @@ const TVMCalculator = ({ toggleHelp, toggleSettings }) => {
         }
         if (field === 'totalInterest') return totalInterest;
         if (field === 'totalPMT') return totalPMT;
+        if (field === 'deductionPercent') {
+            return adjustmentMode === 'inflation' ? values.inflationPercent : values.deductionPercent;
+        }
         return values[field];
     };
 
@@ -497,7 +515,13 @@ const TVMCalculator = ({ toggleHelp, toggleSettings }) => {
         { id: 'pv', label: 'PV', sub: 'Present Value' },
         { id: 'pmt', label: 'PMT', sub: 'Payment Amount' },
         { id: 'fv', label: 'FV', sub: 'Future Value' },
-        { id: 'deductionPercent', label: 'Deduction %', sub: deductionTiming === 'maturity' ? 'Deducted at Maturity' : 'Each Compounding Period' },
+        {
+            id: 'deductionPercent',
+            label: adjustmentMode === 'inflation' ? 'Inflation %' : 'Deduction %',
+            sub: adjustmentMode === 'inflation'
+                ? 'Annual Inflation Rate'
+                : (deductionTiming === 'maturity' ? 'Deducted at Maturity' : 'Each Compounding Period')
+        },
         { id: 'totalInterest', label: tiMode === 'GROSS' ? 'Gross Interest' : 'Net Interest', sub: 'Total Interest' }
     ];
 
@@ -558,31 +582,47 @@ const TVMCalculator = ({ toggleHelp, toggleSettings }) => {
                                 </div>
                             )}
                             {field.id === 'deductionPercent' && (
-                                <div className="flex bg-neutral-900/60 rounded-md p-0.5 ring-1 ring-neutral-700/50">
+                                <div className="flex items-center gap-1 flex-wrap">
                                     <button
                                         type="button"
                                         onClick={(e) => {
                                             e.stopPropagation();
-                                            setDeductionTiming('maturity');
+                                            setAdjustmentMode(m => m === 'deduction' ? 'inflation' : 'deduction');
                                             setCalculatedValue(null);
                                         }}
-                                        className={`px-1.5 py-0.5 text-[8px] font-bold rounded-sm transition-all ${deductionTiming === 'maturity' ? 'bg-amber-500 text-neutral-900' : 'text-neutral-500 hover:text-neutral-300'}`}
-                                        title="Deduct at Maturity (End of Term from Gross Total Interest)"
+                                        className="bg-neutral-900 border border-neutral-700 rounded px-1.5 py-0.5 text-[9px] font-bold text-neutral-400 hover:text-white uppercase tracking-wider transition-colors"
+                                        title="Click to switch between Deduction and Inflation"
                                     >
-                                        Maturity
+                                        {adjustmentMode === 'deduction' ? 'Deduction' : 'Inflation'}
                                     </button>
-                                    <button
-                                        type="button"
-                                        onClick={(e) => {
-                                            e.stopPropagation();
-                                            setDeductionTiming('compounding');
-                                            setCalculatedValue(null);
-                                        }}
-                                        className={`px-1.5 py-0.5 text-[8px] font-bold rounded-sm transition-all ${deductionTiming === 'compounding' ? 'bg-amber-500 text-neutral-900' : 'text-neutral-500 hover:text-neutral-300'}`}
-                                        title="Deduct on Each Compounding Period (Compounded at Net Rate)"
-                                    >
-                                        Compounding
-                                    </button>
+                                    {adjustmentMode === 'deduction' && (
+                                        <div className="flex bg-neutral-900/60 rounded-md p-0.5 ring-1 ring-neutral-700/50">
+                                            <button
+                                                type="button"
+                                                onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    setDeductionTiming('maturity');
+                                                    setCalculatedValue(null);
+                                                }}
+                                                className={`px-1.5 py-0.5 text-[8px] font-bold rounded-sm transition-all ${deductionTiming === 'maturity' ? 'bg-amber-500 text-neutral-900' : 'text-neutral-500 hover:text-neutral-300'}`}
+                                                title="Deduct at Maturity (End of Term from Gross Total Interest)"
+                                            >
+                                                Maturity
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    setDeductionTiming('compounding');
+                                                    setCalculatedValue(null);
+                                                }}
+                                                className={`px-1.5 py-0.5 text-[8px] font-bold rounded-sm transition-all ${deductionTiming === 'compounding' ? 'bg-amber-500 text-neutral-900' : 'text-neutral-500 hover:text-neutral-300'}`}
+                                                title="Deduct on Each Compounding Period (Compounded at Net Rate)"
+                                            >
+                                                Compounding
+                                            </button>
+                                        </div>
+                                    )}
                                 </div>
                             )}
                             {field.id === 'totalInterest' && (
@@ -619,7 +659,9 @@ const TVMCalculator = ({ toggleHelp, toggleSettings }) => {
                                 <FormattedNumberInput
                                     ref={inputRefs[field.id]}
                                     value={getDisplayValue(field.id)}
-                                    onChange={(e) => field.id === 'totalInterest' ? handleInterestInput(e.target.value) : handleChange(field.id, e.target.value)}
+                                    onChange={(e) => field.id === 'totalInterest'
+                                        ? handleInterestInput(e.target.value)
+                                        : handleChange(field.id === 'deductionPercent' && adjustmentMode === 'inflation' ? 'inflationPercent' : field.id, e.target.value)}
                                     decimals={field.id === 'n' ? 0 : 2}
                                     forceFixedOnFocus={field.id === 'totalInterest'}
                                     className={`bg-transparent text-right font-mono focus:outline-none w-full placeholder-neutral-700 transition-colors ${target === field.id ? 'text-primary-400 font-black' : 'text-white'} ${isHalfRow ? 'text-base' : 'text-lg'}`}
@@ -806,7 +848,7 @@ const TVMCalculator = ({ toggleHelp, toggleSettings }) => {
                         </div>
 
                         {/* Tax Withholding & Net Returns */}
-                        {(taxRate > 0 || tiMode === 'NET') && (
+                        {adjustmentMode === 'deduction' && (taxRate > 0 || tiMode === 'NET') && (
                             <div className="mt-2 pt-2 border-t border-neutral-800/80 space-y-2 animate-in fade-in slide-in-from-top-1 duration-200">
                                 <div className="flex justify-between items-center px-1">
                                     <span className="text-[9px] font-black text-indigo-400 uppercase tracking-wider">Deduction & Net Return</span>
@@ -840,6 +882,40 @@ const TVMCalculator = ({ toggleHelp, toggleSettings }) => {
                                 </div>
                             </div>
                         )}
+
+                        {/* Inflation & Real Purchasing Power */}
+                        {adjustmentMode === 'inflation' && inflRate > 0 && (
+                            <div className="mt-2 pt-2 border-t border-neutral-800/80 space-y-2 animate-in fade-in slide-in-from-top-1 duration-200">
+                                <div className="flex justify-between items-center px-1">
+                                    <span className="text-[9px] font-black text-amber-400 uppercase tracking-wider">Inflation & Real Return</span>
+                                </div>
+                                <div className="grid grid-cols-2 gap-2">
+                                    <div className="bg-neutral-900/50 rounded-lg p-2 border border-neutral-700/50 text-left">
+                                        <p className="text-[9px] font-bold text-neutral-500 uppercase tracking-wider mb-1">Real Rate (Fisher)</p>
+                                        <p className={`text-base font-bold font-mono ${realAnnualRate >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
+                                            {realAnnualRate.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%
+                                        </p>
+                                    </div>
+                                    <div className="bg-neutral-900/50 rounded-lg p-2 border border-neutral-700/50 text-right">
+                                        <p className="text-[9px] font-bold text-neutral-500 uppercase tracking-wider mb-1">Purchasing Power Loss</p>
+                                        <p className="text-base font-bold text-red-400 font-mono">
+                                            {purchasingPowerLoss.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                        </p>
+                                    </div>
+                                </div>
+                                <div className="bg-neutral-900/80 rounded-lg p-2.5 border border-amber-500/30 text-left flex justify-between items-center relative group">
+                                    <div className="flex flex-col">
+                                        <span className="text-[9px] font-bold text-neutral-500 uppercase tracking-wider mb-0.5">Real Future Value (Today's Value)</span>
+                                        <span className="text-[9px] font-medium text-amber-400/80 uppercase tracking-wider">
+                                            Adjusted for {inflRate}% / yr over {termYears.toLocaleString('en-US', { maximumFractionDigits: 2 })} yrs
+                                        </span>
+                                    </div>
+                                    <span className="text-lg font-black text-white font-mono">
+                                        {realFV.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                    </span>
+                                </div>
+                            </div>
+                        )}
                     </div>
                 ) : (
                     <div className="mt-4 shrink-0 h-[140px]">
@@ -853,7 +929,7 @@ const TVMCalculator = ({ toggleHelp, toggleSettings }) => {
             <div className="flex gap-1.5 mt-1 pt-1">
                 <button
                     onClick={() => {
-                        setValues(prev => ({ ...prev, deductionPercent: 0 }));
+                        setValues(prev => ({ ...prev, deductionPercent: 0, inflationPercent: 0 }));
                         setTotalInterest(0);
                         setCalculatedValue(null);
                     }}

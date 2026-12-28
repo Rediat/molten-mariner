@@ -70,6 +70,8 @@ const LoanCalculator = ({ toggleHelp, toggleSettings }) => {
     const [showSchedule, setShowSchedule] = useState(false);
     const [showExplanation, setShowExplanation] = useState(false);
     const [showHistory, setShowHistory] = useState(false);
+    const [useInflation, setUseInflation] = useState(false);
+    const [inflationRate, setInflationRate] = useState(15);
 
     // Refs for input focus
     const amountRef = useRef(null);
@@ -77,6 +79,7 @@ const LoanCalculator = ({ toggleHelp, toggleSettings }) => {
     const yearsRef = useRef(null);
     const paymentsMadeRef = useRef(null);
     const extraPaymentRef = useRef(null);
+    const inflationRateRef = useRef(null);
 
     const inputRefs = {
         amount: amountRef,
@@ -95,6 +98,7 @@ const LoanCalculator = ({ toggleHelp, toggleSettings }) => {
     const focusYears = useInputFocus((val) => setValues(prev => ({ ...prev, years: val })), yearsRef, clearResults);
     const focusPaymentsMade = useInputFocus((val) => setValues(prev => ({ ...prev, paymentsMade: val })), paymentsMadeRef, clearResults);
     const focusExtraPayment = useInputFocus((val) => setValues(prev => ({ ...prev, extraPaymentInput: val })), extraPaymentRef, clearResults);
+    const focusInflationRate = useInputFocus(setInflationRate, inflationRateRef, clearResults);
 
     const focusHandlers = {
         amount: focusAmount,
@@ -176,7 +180,24 @@ const LoanCalculator = ({ toggleHelp, toggleSettings }) => {
             : pmtMadeState;
 
         const res = calculateLoan(amt, rate, yrs, pmtMade, freq, resolvedExtraPayment);
-        setResult({ ...res, calculatedPayments: pmtMade, extraMode });
+        const effInflation = useInflation ? Math.max(0, Number(inflationRate) || 0) : 0;
+        let real = null;
+        if (effInflation > 0 && amt > 0 && res.payoffPeriods > 0) {
+            const pi = effInflation / 100;
+            const sched = getAmortizationSchedule(amt, rate, yrs, freq, values.startDate, res.extraPayment || 0);
+            let realTotalCost = 0;
+            sched.forEach((row) => {
+                const t = row.month / freq;
+                const pmt = (row.interest || 0) + (row.principal || 0);
+                realTotalCost += pmt / Math.pow(1 + pi, t);
+            });
+            real = {
+                inflationRate: effInflation,
+                totalPayment: realTotalCost,
+                totalInterest: realTotalCost - amt,
+            };
+        }
+        setResult({ ...res, calculatedPayments: pmtMade, extraMode, real });
 
         const { extraPaymentInput: _extraInput, ...restValues } = values;
         const historyInputs = {
@@ -292,6 +313,11 @@ const LoanCalculator = ({ toggleHelp, toggleSettings }) => {
             ] : []),
             ['Total Interest', (result.totalInterest || 0).toFixed(2)],
             ['Total Cost', (result.totalPayment || 0).toFixed(2)],
+            ...(result.real ? [
+                ['Annual Inflation Rate', `${result.real.inflationRate}%`],
+                ['Real Total Interest (Today)', result.real.totalInterest.toFixed(2)],
+                ['Real Total Cost (Today)', result.real.totalPayment.toFixed(2)],
+            ] : []),
             [],
             ['Amortization Schedule'],
             hasExtraPayment
@@ -358,6 +384,9 @@ const LoanCalculator = ({ toggleHelp, toggleSettings }) => {
             `Payment: $${formatNum(result.monthlyPayment)} | Term: ${values.years || 0} Years | Total Interest: $${formatNum(result.totalInterest)} | Total Cost: $${formatNum(result.totalPayment)}`,
             ...(hasExtraPayment
                 ? [`Extra: $${formatNum(result.extraPayment)} | Total Pmt: $${formatNum(result.totalPeriodicPayment)} | Saved: $${formatNum(result.interestSaved)} (${result.periodsSaved} periods)`]
+                : []),
+            ...(result.real
+                ? [`Inflation: ${result.real.inflationRate.toFixed(2)}% | Real Interest: $${formatNum(result.real.totalInterest)} | Real Total Cost: $${formatNum(result.real.totalPayment)}`]
                 : [])
         ];
 
@@ -365,7 +394,7 @@ const LoanCalculator = ({ toggleHelp, toggleSettings }) => {
 
         autoTable(doc, {
             ...STANDARD_TABLE_STYLES,
-            startY: hasExtraPayment ? 51 : 44,
+            startY: (hasExtraPayment ? 51 : 44) + (result.real ? 6 : 0),
             head: [hasExtraPayment
                 ? ["Date", "Period", "Interest", "Principal", "Extra", "Balance"]
                 : ["Date", "Period", "Interest", "Principal", "Balance"]],
@@ -432,6 +461,11 @@ const LoanCalculator = ({ toggleHelp, toggleSettings }) => {
             ] : []),
             ["Total Interest", result.totalInterest || 0],
             ["Total Cost", result.totalPayment || 0],
+            ...(result.real ? [
+                ["Annual Inflation Rate", `${result.real.inflationRate}%`],
+                ["Real Total Interest (Today)", result.real.totalInterest],
+                ["Real Total Cost (Today)", result.real.totalPayment],
+            ] : []),
             [],
             ["Amortization Schedule"],
             hasExtraPayment
@@ -636,6 +670,49 @@ const LoanCalculator = ({ toggleHelp, toggleSettings }) => {
                                 </div>
                             </div>
 
+                            {/* Optional Inflation Adjustment */}
+                            <div className="bg-neutral-800/50 rounded-xl p-2.5 border border-transparent hover:border-neutral-700 transition-all">
+                                <div className="flex justify-between items-center gap-2">
+                                    <div className="flex items-center gap-2 min-w-0">
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                setUseInflation(prev => !prev);
+                                                setResult(null);
+                                            }}
+                                            className={`px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider rounded border transition-all whitespace-nowrap ${useInflation ? 'bg-amber-500/20 border-amber-500/40 text-amber-400' : 'bg-neutral-900 border-neutral-700 text-neutral-400 hover:text-white'}`}
+                                        >
+                                            Inflation {useInflation ? 'On' : 'Off'}
+                                        </button>
+                                        {useInflation ? (
+                                            <label
+                                                onClick={focusInflationRate}
+                                                className="text-[10px] uppercase tracking-wider text-neutral-400 font-bold cursor-pointer hover:text-primary-400 transition-colors select-none truncate"
+                                            >
+                                                Annual Rate (%)
+                                            </label>
+                                        ) : (
+                                            <span className="text-[10px] text-neutral-500 truncate">
+                                                Optional real-value adjustment
+                                            </span>
+                                        )}
+                                    </div>
+                                    {useInflation && (
+                                        <FormattedNumberInput
+                                            ref={inflationRateRef}
+                                            value={inflationRate}
+                                            onChange={(e) => {
+                                                const val = parseFloat(e.target.value.replace(/,/g, ''));
+                                                setInflationRate(isNaN(val) ? 0 : Math.max(0, val));
+                                                setResult(null);
+                                            }}
+                                            decimals={2}
+                                            className="bg-neutral-900 border border-neutral-700 rounded-md text-white text-xs p-1 focus:outline-none focus:border-amber-500 w-24 shrink-0 font-mono text-right"
+                                        />
+                                    )}
+                                </div>
+                            </div>
+
                             {useDates ? (
                                 <div className="grid grid-cols-2 gap-2">
                                     {[{ id: 'startDate', label: 'Start Date' }, { id: 'futureDate', label: 'Future Date' }].map(d => (
@@ -721,6 +798,11 @@ const LoanCalculator = ({ toggleHelp, toggleSettings }) => {
                                                 Saved {formatCurrency(result.interestSaved)}
                                             </p>
                                         )}
+                                        {result.real && (
+                                            <p className="text-[9px] font-bold text-amber-400 font-mono mt-0.5">
+                                                Real ({result.real.inflationRate}%): {formatCurrency(result.real.totalInterest)}
+                                            </p>
+                                        )}
                                     </div>
                                     <div className="bg-neutral-900/50 rounded-lg p-2 border border-neutral-700/50 relative group text-left">
                                         <div className="flex justify-between items-start">
@@ -728,6 +810,11 @@ const LoanCalculator = ({ toggleHelp, toggleSettings }) => {
                                             <button onClick={(e) => copyToClipboard(amountToWords(result.totalPayment), e.currentTarget)} className="opacity-40 hover:opacity-100 transition-opacity p-0.5 hover:bg-white/10 rounded text-neutral-500 hover:text-white" title="Copy in Words"><Copy size={9} /></button>
                                         </div>
                                         <p className="text-base font-bold text-white font-mono mt-0.5">{formatCurrency(result.totalPayment)}</p>
+                                        {result.real && (
+                                            <p className="text-[9px] font-bold text-amber-400 font-mono mt-0.5">
+                                                Real ({result.real.inflationRate}%): {formatCurrency(result.real.totalPayment)}
+                                            </p>
+                                        )}
                                     </div>
                                 </div>
 
