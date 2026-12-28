@@ -272,17 +272,17 @@
   {
     "year": 2020,
     "rate": 18.17,
-    "usaRate": 1.56
+    "usaRate": 1.57
   },
   {
     "year": 2021,
     "rate": 35.09,
-    "usaRate": 7.39
+    "usaRate": 7.4
   },
   {
     "year": 2022,
     "rate": 33.81,
-    "usaRate": 6.41
+    "usaRate": 6.4
   },
   {
     "year": 2023,
@@ -292,11 +292,11 @@
   {
     "year": 2024,
     "rate": 16.95,
-    "usaRate": 2.73
+    "usaRate": 2.72
   },
   {
     "year": 2025,
-    "rate": 9.8,
-    "usaRate": 2.65
+    "rate": 9.69,
+    "usaRate": 2.89
   }
 ]

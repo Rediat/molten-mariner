@@ -8,12 +8,12 @@
     "build": "chmod +x node_modules/.bin/vite && vite build",
     "lint": "eslint .",
     "preview": "vite preview",
-    "sync-tbill": "node scripts/sync-tbill.js",
-    "sync-fx": "node scripts/sync-fx.js",
-    "sync-metals": "node scripts/sync-metals-wb.js",
-    "sync-btc": "node scripts/sync-btc.js",
-    "sync-inflation": "node scripts/sync-inflation.js",
-    "sync-bank-fx": "node scripts/sync-bank-fx.js",
+    "sync-tbill": "node --use-system-ca scripts/sync-tbill.js",
+    "sync-fx": "node --use-system-ca scripts/sync-fx.js",
+    "sync-metals": "node --use-system-ca scripts/sync-metals-wb.js",
+    "sync-btc": "node --use-system-ca scripts/sync-btc.js",
+    "sync-inflation": "node --use-system-ca scripts/sync-inflation.js",
+    "sync-bank-fx": "node --use-system-ca scripts/sync-bank-fx.js",
     "sync-all": "npm run sync-tbill && npm run sync-fx && npm run sync-metals && npm run sync-btc && npm run sync-inflation && npm run sync-bank-fx"
   },
   "dependencies": {

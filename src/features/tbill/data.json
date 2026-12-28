@@ -1818,5 +1818,250 @@
       "364_days": 12741.155
     },
     "timestamp": 1787086800000
+  },
+  {
+    "auctionNo": "1012th/26",
+    "date": "Sep 16, 2026",
+    "cutOffYields": {
+      "28_days": 1.958,
+      "91_days": 3.235,
+      "182_days": 4.932,
+      "364_days": 7.664
+    },
+    "weightedAverageYields": {
+      "28_days": 1.958,
+      "91_days": 3.235,
+      "182_days": 4.932,
+      "364_days": 7.597
+    },
+    "amountOffered": {
+      "28_days": 1598.58,
+      "91_days": 3197.155,
+      "182_days": 4795.735,
+      "364_days": 6394.31
+    },
+    "bidsReceived": {
+      "28_days": 4795.79,
+      "91_days": 11592.49,
+      "182_days": 16787.205,
+      "364_days": 17492.12
+    },
+    "amountAccepted": {
+      "28_days": 1598.58,
+      "91_days": 3197.155,
+      "182_days": 4795.735,
+      "364_days": 6394.31
+    },
+    "timestamp": 1789506000000
+  },
+  {
+    "auctionNo": "1013th/26",
+    "date": "Sep 30, 2026",
+    "cutOffYields": {
+      "28_days": 1.8,
+      "91_days": 3.072,
+      "182_days": 4.7,
+      "364_days": 7.005
+    },
+    "weightedAverageYields": {
+      "28_days": 1.8,
+      "91_days": 3.072,
+      "182_days": 4.7,
+      "364_days": 7.005
+    },
+    "amountOffered": {
+      "28_days": 1194.235,
+      "91_days": 2388.47,
+      "182_days": 3582.7,
+      "364_days": 4776.935
+    },
+    "bidsReceived": {
+      "28_days": 5191.275,
+      "91_days": 8588.47,
+      "182_days": 10665.4,
+      "364_days": 13353.87
+    },
+    "amountAccepted": {
+      "28_days": 1194.235,
+      "91_days": 2388.47,
+      "182_days": 3582.7,
+      "364_days": 4776.935
+    },
+    "timestamp": 1790715600000
+  },
+  {
+    "auctionNo": "1014th/26",
+    "date": "Oct 14, 2026",
+    "cutOffYields": {
+      "28_days": 1.305,
+      "91_days": 2.421,
+      "182_days": 4.093,
+      "364_days": 6.983
+    },
+    "weightedAverageYields": {
+      "28_days": 1.305,
+      "91_days": 2.421,
+      "182_days": 4.058,
+      "364_days": 6.983
+    },
+    "amountOffered": {
+      "28_days": 529.785,
+      "91_days": 2648.905,
+      "182_days": 7495.63,
+      "364_days": 12714.76
+    },
+    "bidsReceived": {
+      "28_days": 1063.095,
+      "91_days": 10297.84,
+      "182_days": 23863.06,
+      "364_days": 37708.97
+    },
+    "amountAccepted": {
+      "28_days": 529.785,
+      "91_days": 2648.905,
+      "182_days": 7495.63,
+      "364_days": 12714.76
+    },
+    "timestamp": 1791925200000
+  },
+  {
+    "auctionNo": "1015th/26",
+    "date": "Oct 28, 2026",
+    "cutOffYields": {
+      "28_days": 1.305,
+      "91_days": 2.016,
+      "182_days": 3.676,
+      "364_days": 6.016
+    },
+    "weightedAverageYields": {
+      "28_days": 1.305,
+      "91_days": 2.016,
+      "182_days": 3.667,
+      "364_days": 6.016
+    },
+    "amountOffered": {
+      "28_days": 512.97,
+      "91_days": 2564.85,
+      "182_days": 7159.4,
+      "364_days": 12311.28
+    },
+    "bidsReceived": {
+      "28_days": 2038.91,
+      "91_days": 11814.55,
+      "182_days": 21136.82,
+      "364_days": 34528.18
+    },
+    "amountAccepted": {
+      "28_days": 512.97,
+      "91_days": 2564.85,
+      "182_days": 7159.4,
+      "364_days": 12311.28
+    },
+    "timestamp": 1793134800000
+  },
+  {
+    "auctionNo": "1017th/26",
+    "date": "Nov 25, 2026",
+    "cutOffYields": {
+      "28_days": 10.513,
+      "91_days": 12.661,
+      "182_days": 4.511,
+      "364_days": 9.917
+    },
+    "weightedAverageYields": {
+      "28_days": 10.513,
+      "91_days": 2.273,
+      "182_days": 4.511,
+      "364_days": 7.744
+    },
+    "amountOffered": {
+      "28_days": 372.215,
+      "91_days": 1861.06,
+      "182_days": 4344.255,
+      "364_days": 8933.105
+    },
+    "bidsReceived": {
+      "28_days": 744.43,
+      "91_days": 5471.55,
+      "182_days": 10938.51,
+      "364_days": 19216.21
+    },
+    "amountAccepted": {
+      "28_days": 372.215,
+      "91_days": 1861.06,
+      "182_days": 4344.255,
+      "364_days": 10283.105
+    },
+    "timestamp": 1795554000000
+  },
+  {
+    "auctionNo": "1018th/26",
+    "date": "Dec 09, 2026",
+    "cutOffYields": {
+      "28_days": 10,
+      "91_days": 12,
+      "182_days": 7.274,
+      "364_days": 10.282
+    },
+    "weightedAverageYields": {
+      "28_days": 9.894,
+      "91_days": 11.865,
+      "182_days": 6.231,
+      "364_days": 9.879
+    },
+    "amountOffered": {
+      "28_days": 499.94,
+      "91_days": 2499.7,
+      "182_days": 6898.815,
+      "364_days": 17998.575
+    },
+    "bidsReceived": {
+      "28_days": 1020.385,
+      "91_days": 9157.76,
+      "182_days": 11000,
+      "364_days": 24000
+    },
+    "amountAccepted": {
+      "28_days": 499.94,
+      "91_days": 2499.7,
+      "182_days": 6898.815,
+      "364_days": 17998.575
+    },
+    "timestamp": 1796763600000
+  },
+  {
+    "auctionNo": "1019th/26",
+    "date": "Dec 23, 2026",
+    "cutOffYields": {
+      "28_days": 9.97,
+      "91_days": 11.992,
+      "182_days": 7.274,
+      "364_days": 16.053
+    },
+    "weightedAverageYields": {
+      "28_days": 9.97,
+      "91_days": 11.992,
+      "182_days": 7.274,
+      "364_days": 10.848
+    },
+    "amountOffered": {
+      "28_days": 454.695,
+      "91_days": 2273.485,
+      "182_days": 5993.94,
+      "364_days": 16912.725
+    },
+    "bidsReceived": {
+      "28_days": 1364.28,
+      "91_days": 6821.22,
+      "182_days": 12987.88,
+      "364_days": 25831.96
+    },
+    "amountAccepted": {
+      "28_days": 454.695,
+      "91_days": 2273.485,
+      "182_days": 5993.94,
+      "364_days": 16912.725
+    },
+    "timestamp": 1797973200000
   }
 ]
