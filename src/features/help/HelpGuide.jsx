@@ -1547,9 +1547,23 @@ const HelpGuide = ({ activeTab = 'tvm' }) => {
                         {
                             name: 'Inflation (Optional) & Calculate',
                             description: 'Toggle Inflation On/Off to enter an annual inflation rate (%). Click Calculate to display the projection — when Inflation is On, Total Wealth, Net Profit, ROI, account balances, the interactive chart, and the Year-by-Year table all update to real (today\'s ETB) values with nominal figures shown for reference.'
+                        },
+                        {
+                            name: 'Class Progress Mode',
+                            description: 'Switch to the Class Progress tab at the top to calculate your required monthly/daily transfers from your Monthly Salary and evaluate monthly progression to the next interest class. Includes a one-tap button to apply the calculated sweeps and target class APR directly into Projection mode.'
                         }
                     ]}
                 />
+
+                <InfoBox type="formula">
+                    <strong>Monthly Class Progression Criteria (100% Total):</strong><br />
+                    • <strong>Digital → Regular (30%):</strong> 3% of monthly salary ÷ 30 transferred daily<br />
+                    • <strong>Digital → Share (20%):</strong> 3% of monthly salary ÷ 30 transferred daily<br />
+                    • <strong>Additional Digital Deposit (30%):</strong> 3% of monthly salary deposited monthly<br />
+                    • <strong>Invite People (15%):</strong> 1% per person invited per month (up to 15 people)<br />
+                    • <strong>Constructive Comments (5%):</strong> Giving constructive feedback to the SACCO<br />
+                    <strong>Monthly Thresholds:</strong> F (&gt;40%), E (&gt;50%), D (&gt;60%), C (&gt;70%), B (&gt;80%), A (&gt;90%).
+                </InfoBox>
 
                 <InfoBox type="formula">
                     <strong>After-Tax Effective Rates (365-Day Calendar Year):</strong><br />

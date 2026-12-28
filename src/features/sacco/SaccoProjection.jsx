@@ -30,6 +30,15 @@ import {
 
 const APR_TIERS = [25, 30, 35, 40, 45, 50];
 
+const PROGRESSION_CLASSES = [
+    { id: 'F', apr: 25, threshold: 40 },
+    { id: 'E', apr: 30, threshold: 50 },
+    { id: 'D', apr: 35, threshold: 60 },
+    { id: 'C', apr: 40, threshold: 70 },
+    { id: 'B', apr: 45, threshold: 80 },
+    { id: 'A', apr: 50, threshold: 90 },
+];
+
 const DEFAULTS = {
     startingDigital: 7419865,
     startingShare: 249650,
@@ -284,6 +293,7 @@ const ProjectionChart = ({ points }) => {
 };
 
 const SaccoProjection = ({ toggleHelp, toggleSettings }) => {
+    const [viewMode, setViewMode] = useState('projection'); // 'projection' | 'progression'
     const [startingDigital, setStartingDigital] = useState(DEFAULTS.startingDigital);
     const [startingShare, setStartingShare] = useState(DEFAULTS.startingShare);
     const [startingRegular, setStartingRegular] = useState(DEFAULTS.startingRegular);
@@ -296,6 +306,15 @@ const SaccoProjection = ({ toggleHelp, toggleSettings }) => {
     const [dividendDestination, setDividendDestination] = useState(DEFAULTS.dividendDestination);
     const [useInflation, setUseInflation] = useState(false);
     const [inflationRate, setInflationRate] = useState(15);
+
+    // Class Progression Mode state
+    const [monthlySalary, setMonthlySalary] = useState(50000);
+    const [currentClass, setCurrentClass] = useState('C');
+    const [includeRegularSweep, setIncludeRegularSweep] = useState(true);
+    const [includeShareSweep, setIncludeShareSweep] = useState(true);
+    const [includeDigitalDeposit, setIncludeDigitalDeposit] = useState(true);
+    const [includeComments, setIncludeComments] = useState(true);
+    const [invitedPeople, setInvitedPeople] = useState(5);
 
     const [showClasses, setShowClasses] = useState(false);
     const [showTable, setShowTable] = useState(false);
@@ -340,6 +359,7 @@ const SaccoProjection = ({ toggleHelp, toggleSettings }) => {
     const dailyRegularRef = useRef(null);
     const yearsRef = useRef(null);
     const inflationRef = useRef(null);
+    const salaryRef = useRef(null);
 
     const focusDigital = useInputFocus(setStartingDigital, digitalRef);
     const focusShare = useInputFocus(setStartingShare, shareRef);
@@ -351,6 +371,7 @@ const SaccoProjection = ({ toggleHelp, toggleSettings }) => {
     const focusDailyRegular = useInputFocus(setDailyRegularSweep, dailyRegularRef);
     const focusYears = useInputFocus(setYears, yearsRef);
     const focusInflation = useInputFocus(setInflationRate, inflationRef);
+    const focusSalary = useInputFocus(setMonthlySalary, salaryRef);
 
     const safeDigital = startingDigital ?? 0;
     const safeShare = startingShare ?? 0;
@@ -471,6 +492,38 @@ const SaccoProjection = ({ toggleHelp, toggleSettings }) => {
     const meetsStartingShare = safeShare >= requiredStartingShare;
     const meetsStartingRegular = safeRegular >= requiredStartingRegular;
 
+    // Class Progression calculations
+    const safeSalary = Math.max(0, monthlySalary ?? 0);
+    const reqMonthlyRegular = safeSalary * 0.03;
+    const reqDailyRegular = reqMonthlyRegular / 30;
+    const reqMonthlyShare = safeSalary * 0.03;
+    const reqDailyShare = reqMonthlyShare / 30;
+    const reqMonthlyDigital = safeSalary * 0.03;
+
+    const safeInvited = Math.max(0, Math.min(15, Math.round(invitedPeople ?? 0)));
+    const regularPts = includeRegularSweep ? 30 : 0;
+    const sharePts = includeShareSweep ? 20 : 0;
+    const digitalPts = includeDigitalDeposit ? 30 : 0;
+    const commentsPts = includeComments ? 5 : 0;
+    const invitePts = safeInvited;
+    const totalProgressScore = regularPts + sharePts + digitalPts + commentsPts + invitePts;
+
+    const currentClassIdx = PROGRESSION_CLASSES.findIndex((c) => c.id === currentClass);
+    const targetClassObj = currentClassIdx >= 0 && currentClassIdx < PROGRESSION_CLASSES.length - 1
+        ? PROGRESSION_CLASSES[currentClassIdx + 1]
+        : PROGRESSION_CLASSES[PROGRESSION_CLASSES.length - 1];
+    const qualifiedClassObj = [...PROGRESSION_CLASSES].reverse().find((c) => totalProgressScore > c.threshold) || null;
+    const meetsTargetClass = totalProgressScore > targetClassObj.threshold;
+    const pointsShort = meetsTargetClass ? 0 : (targetClassObj.threshold + 1) - totalProgressScore;
+
+    const applyProgressionToProjection = () => {
+        setDailyRegularSweep(Math.round(reqDailyRegular));
+        setDailyShareSweep(Math.round(reqDailyShare));
+        setMonthlyDeposit(Math.round(reqMonthlyDigital + reqMonthlyRegular + reqMonthlyShare));
+        setDigitalApr(targetClassObj.apr);
+        setViewMode('projection');
+    };
+
     return (
         <div className="flex flex-col h-full relative">
             {/* Header */}
@@ -518,8 +571,303 @@ const SaccoProjection = ({ toggleHelp, toggleSettings }) => {
                 </div>
             </div>
 
+            {/* Mode Switcher */}
+            <div className="shrink-0 mb-2.5">
+                <div className="flex w-full bg-neutral-900/70 rounded-lg p-0.5 ring-1 ring-neutral-800">
+                    <button
+                        type="button"
+                        onClick={() => setViewMode('projection')}
+                        className={`flex-1 py-1.5 text-[10px] font-bold uppercase tracking-wider rounded-md transition-all ${
+                            viewMode === 'projection'
+                                ? 'bg-primary-600/25 text-primary-400 ring-1 ring-primary-500/40'
+                                : 'text-neutral-500 hover:text-neutral-300'
+                        }`}
+                    >
+                        Projection
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => setViewMode('progression')}
+                        className={`flex-1 py-1.5 text-[10px] font-bold uppercase tracking-wider rounded-md transition-all ${
+                            viewMode === 'progression'
+                                ? 'bg-primary-600/25 text-primary-400 ring-1 ring-primary-500/40'
+                                : 'text-neutral-500 hover:text-neutral-300'
+                        }`}
+                    >
+                        Class Progress
+                    </button>
+                </div>
+            </div>
+
             {/* Scrollable Body */}
             <div className="flex-1 overflow-y-auto space-y-4 pb-4 pr-1 scrollbar-hide">
+            {viewMode === 'progression' ? (
+                <div className="space-y-3.5">
+                    {/* Salary & Current Class */}
+                    <div className="bg-neutral-900/70 rounded-2xl p-3.5 border border-neutral-700/70 space-y-3">
+                        <div className="flex items-center justify-between">
+                            <h3 className="text-xs font-bold uppercase tracking-wider text-neutral-300 flex items-center gap-1.5">
+                                <TrendingUp size={14} className="text-primary-500" />
+                                Monthly Class Progression
+                            </h3>
+                            <span className="text-[10px] text-neutral-500">Evaluated monthly</span>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-2.5">
+                            <NumberField
+                                label="Monthly Salary"
+                                value={monthlySalary}
+                                onChange={setMonthlySalary}
+                                prefix="ETB"
+                                inputRef={salaryRef}
+                                onLabelClick={focusSalary}
+                            />
+                            <div className="space-y-1">
+                                <div className="flex items-center justify-between gap-1 text-[11px]">
+                                    <span className="text-neutral-400 font-medium truncate">Current Class</span>
+                                    <span className="text-[9px] px-1.5 py-0.5 rounded bg-neutral-800 border border-neutral-700 text-primary-400 font-bold shrink-0">
+                                        {currentClass === 'A' ? 'Top Class' : `Next: Cls ${targetClassObj.id}`}
+                                    </span>
+                                </div>
+                                <select
+                                    value={currentClass}
+                                    onChange={(e) => setCurrentClass(e.target.value)}
+                                    className="w-full bg-neutral-950 border border-neutral-700 rounded-xl py-2 px-3 text-xs font-bold text-white focus:outline-none focus:border-primary-500 transition-colors"
+                                >
+                                    {PROGRESSION_CLASSES.map((c) => (
+                                        <option key={c.id} value={c.id}>
+                                            Class {c.id} ({c.apr}% APR)
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
+                        </div>
+
+                        {/* Required Deposits Summary */}
+                        <div className="grid grid-cols-3 gap-2 pt-1 border-t border-neutral-800">
+                            <div className="bg-neutral-950/70 rounded-xl p-2 border border-violet-500/20">
+                                <p className="text-[9px] text-violet-400 font-bold uppercase">Daily → Regular</p>
+                                <p className="text-xs font-bold text-white tabular-nums mt-0.5">
+                                    {formatETB(reqDailyRegular)}
+                                </p>
+                                <p className="text-[9px] text-neutral-500 tabular-nums">
+                                    {formatETB(reqMonthlyRegular)}/mo (3%)
+                                </p>
+                            </div>
+                            <div className="bg-neutral-950/70 rounded-xl p-2 border border-amber-500/20">
+                                <p className="text-[9px] text-amber-400 font-bold uppercase">Daily → Share</p>
+                                <p className="text-xs font-bold text-white tabular-nums mt-0.5">
+                                    {formatETB(reqDailyShare)}
+                                </p>
+                                <p className="text-[9px] text-neutral-500 tabular-nums">
+                                    {formatETB(reqMonthlyShare)}/mo (3%)
+                                </p>
+                            </div>
+                            <div className="bg-neutral-950/70 rounded-xl p-2 border border-sky-500/20">
+                                <p className="text-[9px] text-sky-400 font-bold uppercase">Add → Digital</p>
+                                <p className="text-xs font-bold text-white tabular-nums mt-0.5">
+                                    {formatETB(reqMonthlyDigital)}
+                                </p>
+                                <p className="text-[9px] text-neutral-500 tabular-nums">
+                                    Monthly (3%)
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* Progression Criteria Checklist */}
+                    <div className="bg-neutral-900/70 rounded-2xl p-3.5 border border-neutral-700/70 space-y-2">
+                        <div className="flex items-center justify-between mb-1">
+                            <h3 className="text-xs font-bold uppercase tracking-wider text-neutral-300">
+                                Progression Criteria (100%)
+                            </h3>
+                            <span className="text-[11px] font-black text-emerald-400 tabular-nums">
+                                {totalProgressScore}% / 100%
+                            </span>
+                        </div>
+
+                        {/* 1. Regular Sweep - 30% */}
+                        <button
+                            type="button"
+                            onClick={() => setIncludeRegularSweep((v) => !v)}
+                            className={`w-full flex items-center justify-between gap-2 p-2.5 rounded-xl border text-left transition-all ${
+                                includeRegularSweep
+                                    ? 'bg-violet-500/10 border-violet-500/35 text-white'
+                                    : 'bg-neutral-950/60 border-neutral-800 text-neutral-500'
+                            }`}
+                        >
+                            <div className="min-w-0">
+                                <p className="text-xs font-bold truncate">Digital → Regular (3% ÷ 30/day)</p>
+                                <p className="text-[10px] text-neutral-400 tabular-nums">
+                                    {formatETB(reqDailyRegular)}/day · {formatETB(reqMonthlyRegular)}/mo
+                                </p>
+                            </div>
+                            <span className={`text-xs font-black tabular-nums shrink-0 px-2 py-0.5 rounded-md ${includeRegularSweep ? 'bg-violet-500/20 text-violet-300' : 'bg-neutral-800 text-neutral-500'}`}>
+                                {regularPts}% / 30%
+                            </span>
+                        </button>
+
+                        {/* 2. Share Sweep - 20% */}
+                        <button
+                            type="button"
+                            onClick={() => setIncludeShareSweep((v) => !v)}
+                            className={`w-full flex items-center justify-between gap-2 p-2.5 rounded-xl border text-left transition-all ${
+                                includeShareSweep
+                                    ? 'bg-amber-500/10 border-amber-500/35 text-white'
+                                    : 'bg-neutral-950/60 border-neutral-800 text-neutral-500'
+                            }`}
+                        >
+                            <div className="min-w-0">
+                                <p className="text-xs font-bold truncate">Digital → Share (3% ÷ 30/day)</p>
+                                <p className="text-[10px] text-neutral-400 tabular-nums">
+                                    {formatETB(reqDailyShare)}/day · {formatETB(reqMonthlyShare)}/mo
+                                </p>
+                            </div>
+                            <span className={`text-xs font-black tabular-nums shrink-0 px-2 py-0.5 rounded-md ${includeShareSweep ? 'bg-amber-500/20 text-amber-300' : 'bg-neutral-800 text-neutral-500'}`}>
+                                {sharePts}% / 20%
+                            </span>
+                        </button>
+
+                        {/* 3. Additional Digital Deposit - 30% */}
+                        <button
+                            type="button"
+                            onClick={() => setIncludeDigitalDeposit((v) => !v)}
+                            className={`w-full flex items-center justify-between gap-2 p-2.5 rounded-xl border text-left transition-all ${
+                                includeDigitalDeposit
+                                    ? 'bg-sky-500/10 border-sky-500/35 text-white'
+                                    : 'bg-neutral-950/60 border-neutral-800 text-neutral-500'
+                            }`}
+                        >
+                            <div className="min-w-0">
+                                <p className="text-xs font-bold truncate">Additional Digital Deposit (3%/mo)</p>
+                                <p className="text-[10px] text-neutral-400 tabular-nums">
+                                    +{formatETB(reqMonthlyDigital)}/mo into Digital
+                                </p>
+                            </div>
+                            <span className={`text-xs font-black tabular-nums shrink-0 px-2 py-0.5 rounded-md ${includeDigitalDeposit ? 'bg-sky-500/20 text-sky-300' : 'bg-neutral-800 text-neutral-500'}`}>
+                                {digitalPts}% / 30%
+                            </span>
+                        </button>
+
+                        {/* 4. Invite People - 15% (1% per person) */}
+                        <div className="flex items-center justify-between gap-2 p-2.5 rounded-xl border bg-neutral-950/60 border-neutral-800">
+                            <div className="min-w-0">
+                                <p className="text-xs font-bold text-white truncate">Invite People (1% each)</p>
+                                <p className="text-[10px] text-neutral-400">Up to 15 people / month</p>
+                            </div>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                                <button
+                                    type="button"
+                                    onClick={() => setInvitedPeople((v) => Math.max(0, (v ?? 0) - 1))}
+                                    className="w-6 h-6 rounded-lg bg-neutral-900 border border-neutral-700 text-neutral-300 hover:text-white flex items-center justify-center"
+                                >
+                                    <ChevronLeft size={12} />
+                                </button>
+                                <span className="w-12 text-center text-xs font-black text-emerald-400 tabular-nums">
+                                    {safeInvited}/15
+                                </span>
+                                <button
+                                    type="button"
+                                    onClick={() => setInvitedPeople((v) => Math.min(15, (v ?? 0) + 1))}
+                                    className="w-6 h-6 rounded-lg bg-neutral-900 border border-neutral-700 text-neutral-300 hover:text-white flex items-center justify-center"
+                                >
+                                    <ChevronRight size={12} />
+                                </button>
+                            </div>
+                        </div>
+
+                        {/* 5. Constructive Comments - 5% */}
+                        <button
+                            type="button"
+                            onClick={() => setIncludeComments((v) => !v)}
+                            className={`w-full flex items-center justify-between gap-2 p-2.5 rounded-xl border text-left transition-all ${
+                                includeComments
+                                    ? 'bg-emerald-500/10 border-emerald-500/35 text-white'
+                                    : 'bg-neutral-950/60 border-neutral-800 text-neutral-500'
+                            }`}
+                        >
+                            <div className="min-w-0">
+                                <p className="text-xs font-bold truncate">Constructive Comments to SACCO</p>
+                                <p className="text-[10px] text-neutral-400">Monthly feedback contribution</p>
+                            </div>
+                            <span className={`text-xs font-black tabular-nums shrink-0 px-2 py-0.5 rounded-md ${includeComments ? 'bg-emerald-500/20 text-emerald-300' : 'bg-neutral-800 text-neutral-500'}`}>
+                                {commentsPts}% / 5%
+                            </span>
+                        </button>
+                    </div>
+
+                    {/* Evaluation Summary Card */}
+                    <div className="bg-gradient-to-br from-neutral-900 to-neutral-900/70 rounded-2xl p-4 border border-neutral-700 space-y-3">
+                        <div className="flex items-start justify-between gap-2">
+                            <div>
+                                <p className="text-[10px] font-bold uppercase tracking-wider text-neutral-400">
+                                    Monthly Score &amp; Status
+                                </p>
+                                <p className={`text-2xl font-extrabold tabular-nums mt-0.5 ${meetsTargetClass ? 'text-emerald-400' : 'text-amber-400'}`}>
+                                    {totalProgressScore}%
+                                </p>
+                                <p className="text-[11px] text-neutral-400 mt-0.5">
+                                    {meetsTargetClass
+                                        ? `Qualifies for Class ${targetClassObj.id} (> ${targetClassObj.threshold}%)`
+                                        : `Needs +${pointsShort}% more to exceed ${targetClassObj.threshold}% for Class ${targetClassObj.id}`}
+                                </p>
+                            </div>
+                            <div
+                                className={`px-2.5 py-1 rounded-full text-[10px] font-bold flex items-center gap-1 border shrink-0 ${
+                                    meetsTargetClass
+                                        ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
+                                        : 'bg-amber-500/15 text-amber-400 border-amber-500/30'
+                                }`}
+                            >
+                                {meetsTargetClass ? <CheckCircle2 size={12} /> : <ShieldAlert size={12} />}
+                                {qualifiedClassObj ? `Class ${qualifiedClassObj.id}` : 'Below F'}
+                            </div>
+                        </div>
+
+                        {/* Progress Bar */}
+                        <div className="w-full h-2 bg-neutral-800 rounded-full overflow-hidden">
+                            <div
+                                className={`h-full transition-all duration-300 ${meetsTargetClass ? 'bg-emerald-500' : 'bg-amber-500'}`}
+                                style={{ width: `${Math.min(100, totalProgressScore)}%` }}
+                            />
+                        </div>
+
+                        {/* Class Thresholds Grid */}
+                        <div className="grid grid-cols-6 gap-1 pt-1">
+                            {PROGRESSION_CLASSES.map((c) => {
+                                const passed = totalProgressScore > c.threshold;
+                                const isTarget = c.id === targetClassObj.id;
+                                return (
+                                    <div
+                                        key={c.id}
+                                        className={`rounded-lg p-1.5 text-center border ${
+                                            isTarget
+                                                ? 'border-primary-500/60 bg-primary-500/15'
+                                                : passed
+                                                ? 'border-emerald-500/30 bg-emerald-500/10'
+                                                : 'border-neutral-800 bg-neutral-950/50'
+                                        }`}
+                                    >
+                                        <p className={`text-[10px] font-black ${passed ? 'text-emerald-400' : 'text-neutral-500'}`}>
+                                            {c.id}
+                                        </p>
+                                        <p className="text-[8px] text-neutral-400 tabular-nums">&gt;{c.threshold}%</p>
+                                    </div>
+                                );
+                            })}
+                        </div>
+
+                        <button
+                            type="button"
+                            onClick={applyProgressionToProjection}
+                            className="w-full py-2 px-3 rounded-xl bg-neutral-800/80 hover:bg-neutral-800 border border-neutral-700 hover:border-primary-500/60 text-xs font-bold text-primary-400 hover:text-primary-300 flex items-center justify-center gap-2 transition-colors"
+                        >
+                            Apply Sweeps &amp; Class {targetClassObj.id} APR to Projection
+                        </button>
+                    </div>
+                </div>
+            ) : (
+            <>
             {/* Data Entry Panel */}
             <div className="bg-neutral-900/70 rounded-2xl p-3.5 border border-neutral-700/70 space-y-3">
                 <div className="flex items-center justify-between">
@@ -1038,6 +1386,8 @@ const SaccoProjection = ({ toggleHelp, toggleSettings }) => {
                     </div>
                 )}
             </div>
+            </>
+            )}
             </div>
 
             {/* 30-Day Daily Balances Modal */}
