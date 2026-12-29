@@ -201,7 +201,7 @@ const HelpGuide = ({ activeTab = 'tvm' }) => {
                     <p className="font-bold text-white text-xs uppercase tracking-wider mb-2">Variables:</p>
                     <FieldList fields={[
                         { name: 'Periods / Years', description: 'Total number of periods (or Years if toggle is set)' },
-                        { name: 'I/Y', description: 'Annual interest rate (as a percentage)' },
+                        { name: 'I/Y', description: 'Annual interest rate (as a percentage). Includes an inline APR / EAR toggle button to specify or solve for either the Nominal Annual Percentage Rate (APR) or Effective Annual Rate (EAR).' },
                         { name: 'PV', description: 'Present Value - the current lump sum amount. Includes an inline pin button to toggle the inserted value between positive (+) and negative (-).' },
                         { name: 'PMT', description: 'Payment Amount - periodic payment amount. Includes an inline pin button to toggle the inserted value between positive (+) and negative (-).' },
                         { name: 'FV', description: 'Future Value - the target amount at the end' },

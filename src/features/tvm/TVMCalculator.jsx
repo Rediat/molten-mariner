@@ -74,6 +74,7 @@ const TVMCalculator = ({ toggleHelp, toggleSettings }) => {
     const [totalInterest, setTotalInterest] = useState(0);
     const [showHistory, setShowHistory] = useState(false);
     const [tiMode, setTiMode] = useState('GROSS');
+    const [rateType, setRateType] = useState('APR'); // 'APR' | 'EAR'
     const [adjustmentMode, setAdjustmentMode] = useState('deduction'); // 'deduction' | 'inflation'
     const [deductionTiming, setDeductionTiming] = useState('compounding'); // 'compounding' | 'maturity'
 
@@ -127,10 +128,25 @@ const TVMCalculator = ({ toggleHelp, toggleSettings }) => {
         return effectiveTI;
     };
 
+    const earToApr = (earPct, cy) => {
+        if (interestType === 'SIMPLE' || !cy || cy <= 0) return earPct;
+        const ear = earPct / 100;
+        if (ear <= -1) return earPct;
+        return cy * (Math.pow(1 + ear, 1 / cy) - 1) * 100;
+    };
+
+    const aprToEar = (aprPct, cy) => {
+        if (interestType === 'SIMPLE' || !cy || cy <= 0) return aprPct;
+        return (Math.pow(1 + (aprPct / 100) / cy, cy) - 1) * 100;
+    };
+
+    const toNominalApr = (inputRate, cy) => (rateType === 'EAR' ? earToApr(inputRate, cy) : inputRate);
+    const fromNominalApr = (aprRate, cy) => (rateType === 'EAR' ? aprToEar(aprRate, cy) : aprRate);
+
     // Solve for PV or PMT using TI constraint
     const solveWithTIConstraint = (targetField, calcValues, effectiveTI, effectiveCY, currentTiMode = tiMode) => {
         const taxRate = calcValues.deductionPercent || 0;
-        const rate = calcValues.i || 0;
+        const rate = toNominalApr(calcValues.i || 0, effectiveCY);
         const netRate = rate * (1 - taxRate / 100);
         const effectiveRate = (currentTiMode === 'NET' && taxRate > 0 && deductionTiming === 'compounding') ? netRate : rate;
         const n = calcValues.n || 0;
@@ -197,19 +213,22 @@ const TVMCalculator = ({ toggleHelp, toggleSettings }) => {
                     // Sanitize for calculateTVM
                     const sanitized = {
                         n: calcValues.n || 0,
-                        i: calcValues.i || 0,
+                        i: toNominalApr(calcValues.i || 0, effectiveCY),
                         pv: calcValues.pv || 0,
                         pmt: calcValues.pmt || 0,
                         fv: calcValues.fv || 0
                     };
                     result = calculateTVM(target, sanitized, mode, frequency, interestType, effectiveCY);
+                    if (target === 'i' && typeof result === 'number' && !isNaN(result)) {
+                        result = fromNominalApr(result, effectiveCY);
+                    }
                 }
             } else if (target === 'totalInterest') {
                 // Calculate PMT first if needed
                 if (Math.abs(calcValues.pmt || 0) < 0.01) {
                     const sanitized = {
                         n: calcValues.n || 0,
-                        i: calcValues.i || 0,
+                        i: toNominalApr(calcValues.i || 0, effectiveCY),
                         pv: calcValues.pv || 0,
                         pmt: calcValues.pmt || 0,
                         fv: calcValues.fv || 0
@@ -222,7 +241,7 @@ const TVMCalculator = ({ toggleHelp, toggleSettings }) => {
                     if (deductionTiming === 'maturity') {
                         result = grossInterestResult * (1 - taxRate / 100);
                     } else {
-                        const netRate = (calcValues.i || 0) * (1 - taxRate / 100);
+                        const netRate = toNominalApr(calcValues.i || 0, effectiveCY) * (1 - taxRate / 100);
                         const netFvVal = calculateTVM('fv', {
                             n: calcValues.n || 0,
                             i: netRate,
@@ -238,12 +257,15 @@ const TVMCalculator = ({ toggleHelp, toggleSettings }) => {
             } else {
                 const sanitized = {
                     n: calcValues.n || 0,
-                    i: calcValues.i || 0,
+                    i: toNominalApr(calcValues.i || 0, effectiveCY),
                     pv: calcValues.pv || 0,
                     pmt: calcValues.pmt || 0,
                     fv: calcValues.fv || 0
                 };
                 result = calculateTVM(target, sanitized, mode, frequency, interestType, effectiveCY);
+                if (target === 'i' && typeof result === 'number' && !isNaN(result)) {
+                    result = fromNominalApr(result, effectiveCY);
+                }
             }
 
             // Update state
@@ -266,7 +288,7 @@ const TVMCalculator = ({ toggleHelp, toggleSettings }) => {
                     if (deductionTiming === 'maturity') {
                         netInterestVal = grossInterestVal * (1 - taxRate / 100);
                     } else {
-                        const netRate = (calcValues.i || 0) * (1 - taxRate / 100);
+                        const netRate = toNominalApr(finalValues.i || 0, effectiveCY) * (1 - taxRate / 100);
                         const netFvVal = calculateTVM('fv', {
                             n: calcValues.n || 0,
                             i: netRate,
@@ -408,8 +430,9 @@ const TVMCalculator = ({ toggleHelp, toggleSettings }) => {
         ? (((1 + (grossValues.i || 0) / 100) / (1 + inflRate / 100)) - 1) * 100
         : (grossValues.i || 0);
 
-    const netRate = (grossValues.i || 0) * (1 - taxRate / 100);
     const effectiveCY = showAdvanced ? compoundingFrequency : frequency;
+    const nominalAprForCalc = toNominalApr(grossValues.i || 0, effectiveCY);
+    const netRate = nominalAprForCalc * (1 - taxRate / 100);
 
     let netFV = currentFV;
     let netInterest = grossInterest;
@@ -511,7 +534,7 @@ const TVMCalculator = ({ toggleHelp, toggleSettings }) => {
     // Field definitions
     const fields = [
         { id: 'n', label: nMode === 'YEARS' ? 'Years' : 'Periods', sub: nMode === 'YEARS' ? 'N / Frequency' : 'Total Periods', hasNToggle: true },
-        { id: 'i', label: 'I/Y', sub: 'Annual %' },
+        { id: 'i', label: 'I/Y', sub: rateType === 'EAR' ? 'Effective %' : 'Annual %', hasRateToggle: true },
         { id: 'pv', label: 'PV', sub: 'Present Value' },
         { id: 'pmt', label: 'PMT', sub: 'Payment Amount' },
         { id: 'fv', label: 'FV', sub: 'Future Value' },
@@ -545,6 +568,20 @@ const TVMCalculator = ({ toggleHelp, toggleSettings }) => {
                                     className={`bg-neutral-900 border border-neutral-700 rounded px-1.5 py-0.5 font-bold text-neutral-400 hover:text-white uppercase tracking-wider ${isHalfRow ? 'text-[8px]' : 'text-[9px]'}`}
                                 >
                                     {nMode === 'YEARS' ? (isHalfRow ? 'Years' : 'In Years') : (isHalfRow ? 'Periods' : 'In Periods')}
+                                </button>
+                            )}
+                            {field.hasRateToggle && (
+                                <button
+                                    type="button"
+                                    onClick={(e) => {
+                                        e.stopPropagation();
+                                        setRateType(t => t === 'APR' ? 'EAR' : 'APR');
+                                        setCalculatedValue(null);
+                                    }}
+                                    className={`bg-neutral-900 border border-neutral-700 rounded px-1.5 py-0.5 font-bold text-neutral-400 hover:text-white uppercase tracking-wider ${isHalfRow ? 'text-[8px]' : 'text-[9px]'}`}
+                                    title="Toggle between Nominal APR and Effective Annual Rate (EAR)"
+                                >
+                                    {rateType}
                                 </button>
                             )}
                             {(field.id === 'pv' || field.id === 'pmt') && (
@@ -812,7 +849,7 @@ const TVMCalculator = ({ toggleHelp, toggleSettings }) => {
                                 <p className="text-[9px] font-bold text-neutral-500 uppercase tracking-wider mb-0.5">Calculated Target</p>
                                 <span className="text-xs font-bold text-primary-400">
                                     {target === 'n' ? (nMode === 'YEARS' ? 'Term (Years)' : 'Term (Periods)') :
-                                        target === 'i' ? 'Annual Interest Rate' :
+                                        target === 'i' ? (rateType === 'EAR' ? 'Effective Annual Rate (EAR)' : 'Annual Interest Rate (APR)') :
                                             target === 'pv' ? 'Present Value (PV)' :
                                                 target === 'pmt' ? 'Periodic Payment (PMT)' :
                                                     target === 'fv' ? 'Future Value (FV)' :
