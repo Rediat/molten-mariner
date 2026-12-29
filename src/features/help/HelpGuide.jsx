@@ -1562,7 +1562,7 @@ const HelpGuide = ({ activeTab = 'tvm' }) => {
                     • <strong>Additional Digital Deposit (30%):</strong> 3% of monthly salary deposited monthly<br />
                     • <strong>Invite People (15%):</strong> 1% per person invited per month (up to 15 people)<br />
                     • <strong>Constructive Comments (5%):</strong> Giving constructive feedback to the SACCO<br />
-                    <strong>Monthly Thresholds:</strong> F (&gt;40%), E (&gt;50%), D (&gt;60%), C (&gt;70%), B (&gt;80%), A (&gt;90%).
+                    <strong>Monthly Thresholds:</strong> F (≥40%), E (≥50%), D (≥60%), C (≥70%), B (≥80%), A (≥90%).
                 </InfoBox>
 
                 <InfoBox type="formula">

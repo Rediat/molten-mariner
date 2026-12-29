@@ -512,9 +512,9 @@ const SaccoProjection = ({ toggleHelp, toggleSettings }) => {
     const targetClassObj = currentClassIdx >= 0 && currentClassIdx < PROGRESSION_CLASSES.length - 1
         ? PROGRESSION_CLASSES[currentClassIdx + 1]
         : PROGRESSION_CLASSES[PROGRESSION_CLASSES.length - 1];
-    const qualifiedClassObj = [...PROGRESSION_CLASSES].reverse().find((c) => totalProgressScore > c.threshold) || null;
-    const meetsTargetClass = totalProgressScore > targetClassObj.threshold;
-    const pointsShort = meetsTargetClass ? 0 : (targetClassObj.threshold + 1) - totalProgressScore;
+    const qualifiedClassObj = [...PROGRESSION_CLASSES].reverse().find((c) => totalProgressScore >= c.threshold) || null;
+    const meetsTargetClass = totalProgressScore >= targetClassObj.threshold;
+    const pointsShort = meetsTargetClass ? 0 : targetClassObj.threshold - totalProgressScore;
 
     const applyProgressionToProjection = () => {
         setDailyRegularSweep(Math.round(reqDailyRegular));
@@ -808,8 +808,8 @@ const SaccoProjection = ({ toggleHelp, toggleSettings }) => {
                                 </p>
                                 <p className="text-[11px] text-neutral-400 mt-0.5">
                                     {meetsTargetClass
-                                        ? `Qualifies for Class ${targetClassObj.id} (> ${targetClassObj.threshold}%)`
-                                        : `Needs +${pointsShort}% more to exceed ${targetClassObj.threshold}% for Class ${targetClassObj.id}`}
+                                        ? `Qualifies for Class ${targetClassObj.id} (≥ ${targetClassObj.threshold}%)`
+                                        : `Needs +${pointsShort}% more to reach ${targetClassObj.threshold}% for Class ${targetClassObj.id}`}
                                 </p>
                             </div>
                             <div
@@ -835,7 +835,7 @@ const SaccoProjection = ({ toggleHelp, toggleSettings }) => {
                         {/* Class Thresholds Grid */}
                         <div className="grid grid-cols-6 gap-1 pt-1">
                             {PROGRESSION_CLASSES.map((c) => {
-                                const passed = totalProgressScore > c.threshold;
+                                const passed = totalProgressScore >= c.threshold;
                                 const isTarget = c.id === targetClassObj.id;
                                 return (
                                     <div
@@ -851,7 +851,7 @@ const SaccoProjection = ({ toggleHelp, toggleSettings }) => {
                                         <p className={`text-[10px] font-black ${passed ? 'text-emerald-400' : 'text-neutral-500'}`}>
                                             {c.id}
                                         </p>
-                                        <p className="text-[8px] text-neutral-400 tabular-nums">&gt;{c.threshold}%</p>
+                                        <p className="text-[8px] text-neutral-400 tabular-nums">≥{c.threshold}%</p>
                                     </div>
                                 );
                             })}
