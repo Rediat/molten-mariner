@@ -308,7 +308,7 @@ const SaccoProjection = ({ toggleHelp, toggleSettings }) => {
     const [inflationRate, setInflationRate] = useState(15);
 
     // Class Progression Mode state
-    const [monthlySalary, setMonthlySalary] = useState(50000);
+    const [monthlySalary, setMonthlySalary] = useState(100000);
     const [currentClass, setCurrentClass] = useState('C');
     const [includeRegularSweep, setIncludeRegularSweep] = useState(true);
     const [includeShareSweep, setIncludeShareSweep] = useState(true);
