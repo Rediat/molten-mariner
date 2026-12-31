@@ -656,7 +656,7 @@ const HelpGuide = ({ activeTab = 'tvm' }) => {
                     <FieldList fields={[
                         { name: 'Nominal Rate', description: 'The stated annual percentage rate (APR). Click the label to clear.' },
                         { name: 'Deduction %', description: 'Tax or withholding deduction percentage (default 10%, identical to the TVM tab). Click label to clear.' },
-                        { name: 'Compounding', description: 'How often interest is compounded per year (Annually, Semi-Annually, Quarterly, Monthly, Semi-Monthly, Bi-Weekly, Weekly, Daily)' }
+                        { name: 'Compounding', description: 'How often interest is compounded per year (Annually, Semi-Annually, Quarterly, Monthly, Semi-Monthly, Bi-Weekly, Weekly, Daily, or Continuous (e))' }
                     ]} />
                 </div>
 
@@ -673,7 +673,8 @@ const HelpGuide = ({ activeTab = 'tvm' }) => {
                     <p className="font-bold text-white text-xs uppercase tracking-wider mb-2">Period Rates Mode Toggle:</p>
                     <FieldList fields={[
                         { name: 'APR → Periodic', description: 'Breaks down your nominal rate across frequencies. Includes a Principal Amount field to view periodic cash earnings, and a toggle between "Rate %" and "Interest" (Amount) in both Gross and Net.' },
-                        { name: 'Periodic → APR', description: 'Enter a periodic rate (e.g., 2% daily) to compute the equivalent Simple APR and Compound APY in both Gross and Net.' }
+                        { name: 'Periodic → APR', description: 'Enter a periodic rate (e.g., 2% daily) to compute the equivalent Simple APR and Compound APY in both Gross and Net.' },
+                        { name: 'EAR → Nominal', description: 'Enter an Effective Annual Rate (EAR %) and choose a compounding frequency (including Continuous (e)) to compute the equivalent Nominal APR and Periodic Rate (plus required Pre-Tax rates when a Deduction % is set).' }
                     ]} />
                 </div>
 

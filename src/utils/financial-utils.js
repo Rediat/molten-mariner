@@ -25,10 +25,14 @@ export const calculateTVM = (target, values, mode = 'END', frequency = 12, inter
         // 
         // Combined formula: r = (1 + i/CY)^(CY/PY) - 1
 
-        const r_periodic = (i / 100) / cy;
+        if (cy === 'CONTINUOUS' || cy === Infinity) {
+            r = Math.exp((i / 100) / py) - 1;
+        } else {
+            const r_periodic = (i / 100) / cy;
 
-        // Convert to Effective Rate per Payment Period
-        r = Math.pow(1 + r_periodic, cy / py) - 1;
+            // Convert to Effective Rate per Payment Period
+            r = Math.pow(1 + r_periodic, cy / py) - 1;
+        }
     }
 
     if (interestType === 'SIMPLE') {
@@ -189,8 +193,9 @@ export const calculateTVM = (target, values, mode = 'END', frequency = 12, inter
         let iGuess = 5.0; // Initial guess 5% annual
 
         const calculateF_Deriv = (iVal) => {
-            const r_p = (iVal / 100) / cy;
-            const r_eff = Math.pow(1 + r_p, cy / py) - 1;
+            const r_eff = (cy === 'CONTINUOUS' || cy === Infinity)
+                ? Math.exp((iVal / 100) / py) - 1
+                : Math.pow(1 + (iVal / 100) / cy, cy / py) - 1;
 
             // If r is effectively 0
             if (Math.abs(r_eff) < 1e-9) {
@@ -521,8 +526,11 @@ export const calculateIRR = (cashFlows, guess = 0.1) => {
 
 
 export const calculateEAR = (nominal, n) => {
-    // EAR = (1 + r/n)^n - 1
+    // EAR = (1 + r/n)^n - 1, or e^r - 1 for continuous compounding
     const r = nominal / 100;
+    if (n === 'CONTINUOUS' || n === Infinity) {
+        return (Math.exp(r) - 1) * 100;
+    }
     const val = Math.pow(1 + r / n, n) - 1;
     return val * 100;
 };

@@ -20,6 +20,11 @@ const FREQUENCIES = [
     { label: 'Daily (365)', value: 365 },
 ];
 
+const COMPOUNDING_FREQUENCIES = [
+    ...FREQUENCIES,
+    { label: 'Continuous (e)', value: 'CONTINUOUS' },
+];
+
 const DEFAULT_VALUES = {
     n: 360,
     i: 6.975,
@@ -129,14 +134,18 @@ const TVMCalculator = ({ toggleHelp, toggleSettings }) => {
     };
 
     const earToApr = (earPct, cy) => {
-        if (interestType === 'SIMPLE' || !cy || cy <= 0) return earPct;
+        if (interestType === 'SIMPLE' || !cy) return earPct;
         const ear = earPct / 100;
         if (ear <= -1) return earPct;
+        if (cy === 'CONTINUOUS') return Math.log(1 + ear) * 100;
+        if (cy <= 0) return earPct;
         return cy * (Math.pow(1 + ear, 1 / cy) - 1) * 100;
     };
 
     const aprToEar = (aprPct, cy) => {
-        if (interestType === 'SIMPLE' || !cy || cy <= 0) return aprPct;
+        if (interestType === 'SIMPLE' || !cy) return aprPct;
+        if (cy === 'CONTINUOUS') return (Math.exp(aprPct / 100) - 1) * 100;
+        if (cy <= 0) return aprPct;
         return (Math.pow(1 + (aprPct / 100) / cy, cy) - 1) * 100;
     };
 
@@ -153,7 +162,9 @@ const TVMCalculator = ({ toggleHelp, toggleSettings }) => {
         const pmt = calcValues.pmt || 0;
         const pv = calcValues.pv || 0;
 
-        const rPeriodic = (effectiveRate / 100) / effectiveCY;
+        const rPeriodic = effectiveCY === 'CONTINUOUS'
+            ? Math.exp((effectiveRate / 100) / frequency) - 1
+            : (effectiveRate / 100) / effectiveCY;
         const { termPV, termPMT } = calcTVMFactors(rPeriodic, n, mode === 'BEGIN', interestType);
 
         const ti = (currentTiMode === 'NET' && taxRate < 100 && deductionTiming === 'maturity')
@@ -783,10 +794,15 @@ const TVMCalculator = ({ toggleHelp, toggleSettings }) => {
                             </span>
                             <select
                                 value={compoundingFrequency}
-                                onChange={(e) => { setCompoundingFrequency(Number(e.target.value)); setIsCompoundingManuallySet(true); }}
+                                onChange={(e) => {
+                                    const val = e.target.value === 'CONTINUOUS' ? 'CONTINUOUS' : Number(e.target.value);
+                                    setCompoundingFrequency(val);
+                                    setIsCompoundingManuallySet(true);
+                                    setCalculatedValue(null);
+                                }}
                                 className={`bg-neutral-800 rounded-lg px-2 py-0.5 text-[10px] font-bold focus:outline-none border ${isCompoundingManuallySet ? 'text-primary-400 border-primary-500/50' : 'text-neutral-500 border-neutral-700'}`}
                             >
-                                {FREQUENCIES.map(f => (
+                                {COMPOUNDING_FREQUENCIES.map(f => (
                                     <option key={f.value} value={f.value}>{f.label}</option>
                                 ))}
                             </select>

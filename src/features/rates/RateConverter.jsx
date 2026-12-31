@@ -18,6 +18,11 @@ const FREQUENCIES = [
     { n: 365, label: 'Daily' },
 ];
 
+const COMPOUNDING_OPTIONS = [
+    ...FREQUENCIES,
+    { n: 'CONTINUOUS', label: 'Continuous (e)' },
+];
+
 const RateConverter = ({ toggleHelp, toggleSettings }) => {
     const { addToHistory } = useHistory();
     const [nominal, setNominal] = useState(40);
@@ -30,10 +35,12 @@ const RateConverter = ({ toggleHelp, toggleSettings }) => {
     const [showExplanation, setShowExplanation] = useState(false);
     const [showHistory, setShowHistory] = useState(false);
 
-    // Mode toggle: 'toPeriodc' = APR → Periodic, 'toAPR' = Periodic → APR
+    // Mode toggle: 'toPeriodic' = APR → Periodic, 'toAPR' = Periodic → APR, 'fromEAR' = EAR → Nominal
     const [breakdownMode, setBreakdownMode] = useState('toPeriodic');
     const [periodicRate, setPeriodicRate] = useState(2);
     const [selectedFrequency, setSelectedFrequency] = useState(365); // Default to Daily
+    const [effectiveRateInput, setEffectiveRateInput] = useState(12);
+    const [selectedEarFrequency, setSelectedEarFrequency] = useState(12); // Default to Monthly
 
     // APR to Periodic settings: Amount and View Type ('rate' vs 'amount')
     const [amount, setAmount] = useState(100000);
@@ -43,6 +50,7 @@ const RateConverter = ({ toggleHelp, toggleSettings }) => {
     const nominalRef = useRef(null);
     const deductionRef = useRef(null);
     const periodicRateRef = useRef(null);
+    const effectiveRateRef = useRef(null);
     const amountRef = useRef(null);
 
     const clearResults = useCallback(() => {
@@ -55,12 +63,15 @@ const RateConverter = ({ toggleHelp, toggleSettings }) => {
     const focusNominal = useInputFocus(setNominal, nominalRef, clearResults);
     const focusDeduction = useInputFocus(setDeduction, deductionRef, clearResults);
     const focusPeriodicRate = useInputFocus(setPeriodicRate, periodicRateRef, clearResults);
+    const focusEffectiveRate = useInputFocus(setEffectiveRateInput, effectiveRateRef);
     const focusAmount = useInputFocus(setAmount, amountRef);
 
     const calculateDoubling = (rate, comp) => {
         const r = (rate || 0) / 100;
         if (r <= 0 || !comp) return null;
-        const t = Math.log(2) / (comp * Math.log(1 + r / comp));
+        const t = comp === 'CONTINUOUS'
+            ? Math.log(2) / r
+            : Math.log(2) / (comp * Math.log(1 + r / comp));
         const years = Math.floor(t);
         const remainderMonths = (t - years) * 12;
         const months = Math.floor(remainderMonths);
@@ -178,12 +189,14 @@ const RateConverter = ({ toggleHelp, toggleSettings }) => {
                             <label className="block text-[10px] font-bold text-neutral-500 uppercase tracking-wider text-left">Compounding</label>
                             {compounding && (
                                 <span className="text-[9px] font-mono font-bold text-primary-400 uppercase">
-                                    {FREQUENCIES.find(f => f.n === compounding)?.label || ''} ({compounding}/yr)
+                                    {compounding === 'CONTINUOUS'
+                                        ? 'Continuous (e)'
+                                        : `${FREQUENCIES.find(f => f.n === compounding)?.label || ''} (${compounding}/yr)`}
                                 </span>
                             )}
                         </div>
-                        <div className="grid grid-cols-4 gap-1">
-                            {FREQUENCIES.map(freq => (
+                        <div className="grid grid-cols-3 gap-1">
+                            {COMPOUNDING_OPTIONS.map(freq => (
                                 <button key={freq.n} onClick={() => { setCompounding(freq.n); clearResults(); }}
                                     className={`py-1 px-1 rounded text-[9px] font-bold transition-all ${compounding === freq.n ? 'bg-primary-600/20 text-primary-400 ring-1 ring-primary-500/50' : 'bg-neutral-900/50 text-neutral-500 hover:bg-neutral-900'}`}>
                                     {freq.label}
@@ -264,15 +277,21 @@ const RateConverter = ({ toggleHelp, toggleSettings }) => {
                                 <div className="flex mb-2 bg-neutral-900/50 rounded-lg p-0.5">
                                     <button
                                         onClick={() => setBreakdownMode('toPeriodic')}
-                                        className={`flex-1 py-1 px-2 text-[9px] font-bold uppercase tracking-wider rounded-md transition-all ${breakdownMode === 'toPeriodic' ? 'bg-primary-600/20 text-primary-400' : 'text-neutral-500 hover:text-neutral-300'}`}
+                                        className={`flex-1 py-1 px-1.5 text-[9px] font-bold uppercase tracking-wider rounded-md transition-all ${breakdownMode === 'toPeriodic' ? 'bg-primary-600/20 text-primary-400' : 'text-neutral-500 hover:text-neutral-300'}`}
                                     >
                                         APR → Periodic
                                     </button>
                                     <button
                                         onClick={() => setBreakdownMode('toAPR')}
-                                        className={`flex-1 py-1 px-2 text-[9px] font-bold uppercase tracking-wider rounded-md transition-all ${breakdownMode === 'toAPR' ? 'bg-primary-600/20 text-primary-400' : 'text-neutral-500 hover:text-neutral-300'}`}
+                                        className={`flex-1 py-1 px-1.5 text-[9px] font-bold uppercase tracking-wider rounded-md transition-all ${breakdownMode === 'toAPR' ? 'bg-primary-600/20 text-primary-400' : 'text-neutral-500 hover:text-neutral-300'}`}
                                     >
                                         Periodic → APR
+                                    </button>
+                                    <button
+                                        onClick={() => setBreakdownMode('fromEAR')}
+                                        className={`flex-1 py-1 px-1.5 text-[9px] font-bold uppercase tracking-wider rounded-md transition-all ${breakdownMode === 'fromEAR' ? 'bg-primary-600/20 text-primary-400' : 'text-neutral-500 hover:text-neutral-300'}`}
+                                    >
+                                        EAR → Nominal
                                     </button>
                                 </div>
 
@@ -377,7 +396,7 @@ const RateConverter = ({ toggleHelp, toggleSettings }) => {
                                             })}
                                         </div>
                                     </div>
-                                ) : (
+                                ) : breakdownMode === 'toAPR' ? (
                                     /* Periodic → APR Mode */
                                     <div className="space-y-3">
                                         {/* Periodic Rate Input */}
@@ -439,6 +458,89 @@ const RateConverter = ({ toggleHelp, toggleSettings }) => {
                                             </div>
                                         </div>
                                     </div>
+                                ) : (
+                                    /* EAR → Nominal Mode */
+                                    (() => {
+                                        const earDecimal = (effectiveRateInput || 0) / 100;
+                                        const isCont = selectedEarFrequency === 'CONTINUOUS';
+                                        const validEar = earDecimal > -1;
+                                        const periodicPct = !validEar
+                                            ? 0
+                                            : isCont
+                                                ? Math.log(1 + earDecimal) * 100
+                                                : (Math.pow(1 + earDecimal, 1 / selectedEarFrequency) - 1) * 100;
+                                        const nominalAprPct = isCont ? periodicPct : periodicPct * selectedEarFrequency;
+                                        const hasTax = (deduction || 0) > 0 && (deduction || 0) < 100;
+                                        const taxFactor = hasTax ? (1 - (deduction || 0) / 100) : 1;
+                                        const grossNominalAprPct = nominalAprPct / taxFactor;
+                                        const grossPeriodicPct = periodicPct / taxFactor;
+
+                                        return (
+                                            <div className="space-y-3">
+                                                {/* Effective Rate Input */}
+                                                <div className="flex items-center gap-2">
+                                                    <label
+                                                        onClick={focusEffectiveRate}
+                                                        className="text-[10px] font-bold text-neutral-500 shrink-0 cursor-pointer hover:text-primary-400 transition-colors"
+                                                        title="Click to Clear"
+                                                    >
+                                                        Effective Rate (EAR %)
+                                                    </label>
+                                                    <FormattedNumberInput
+                                                        ref={effectiveRateRef}
+                                                        value={effectiveRateInput}
+                                                        onChange={(e) => {
+                                                            const val = e.target.value === '' ? null : (parseFloat(e.target.value.replace(/,/g, '')) || 0);
+                                                            setEffectiveRateInput(val);
+                                                        }}
+                                                        decimals={2}
+                                                        className="flex-1 bg-transparent text-sm font-mono text-white focus:outline-none border-b border-neutral-700 focus:border-primary-500 transition-colors pb-0.5 text-right"
+                                                    />
+                                                </div>
+
+                                                {/* Compounding Frequency Selector */}
+                                                <div className="grid grid-cols-3 gap-1">
+                                                    {COMPOUNDING_OPTIONS.map(freq => (
+                                                        <button
+                                                            key={freq.n}
+                                                            onClick={() => setSelectedEarFrequency(freq.n)}
+                                                            className={`py-1 px-1 rounded text-[9px] font-bold transition-all ${selectedEarFrequency === freq.n ? 'bg-primary-600/20 text-primary-400 ring-1 ring-primary-500/50' : 'bg-neutral-900/50 text-neutral-500 hover:bg-neutral-800'}`}
+                                                        >
+                                                            {freq.label}
+                                                        </button>
+                                                    ))}
+                                                </div>
+
+                                                {/* Results */}
+                                                <div className="grid grid-cols-2 gap-2 mt-2">
+                                                    <div className="bg-neutral-900/50 rounded-lg p-2 border border-white/5 text-left">
+                                                        <div className="text-[8px] text-neutral-500 uppercase font-bold mb-0.5">Nominal APR</div>
+                                                        <div className="text-sm font-bold text-white font-mono">
+                                                            {nominalAprPct.toLocaleString(undefined, { minimumFractionDigits: 4, maximumFractionDigits: 4 })}%
+                                                        </div>
+                                                        {hasTax && (
+                                                            <div className="text-[10px] font-bold text-amber-400 font-mono mt-0.5">
+                                                                Pre-Tax: {grossNominalAprPct.toLocaleString(undefined, { minimumFractionDigits: 4, maximumFractionDigits: 4 })}%
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                    <div className="bg-neutral-900/50 rounded-lg p-2 border border-white/5 text-left">
+                                                        <div className="text-[8px] text-neutral-500 uppercase font-bold mb-0.5">
+                                                            {isCont ? 'Continuous Rate' : 'Periodic Rate'}
+                                                        </div>
+                                                        <div className="text-sm font-bold text-primary-400 font-mono">
+                                                            {periodicPct.toLocaleString(undefined, { minimumFractionDigits: 4, maximumFractionDigits: 4 })}%
+                                                        </div>
+                                                        {hasTax && (
+                                                            <div className="text-[10px] font-bold text-amber-400 font-mono mt-0.5">
+                                                                Pre-Tax: {grossPeriodicPct.toLocaleString(undefined, { minimumFractionDigits: 4, maximumFractionDigits: 4 })}%
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        );
+                                    })()
                                 )}
                             </div>
                         </>
