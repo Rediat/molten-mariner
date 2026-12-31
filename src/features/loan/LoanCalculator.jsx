@@ -307,7 +307,7 @@ const LoanCalculator = ({ toggleHelp, toggleSettings }) => {
 
     const selectRangeYear = (yearNum) => {
         if (maxPeriod <= 0) return;
-        const yr = Math.max(1, Math.min(totalRangeYears, yearNum));
+        const yr = ((yearNum - 1) % totalRangeYears + totalRangeYears) % totalRangeYears + 1;
         const nextP1 = (yr - 1) * freqForRange + 1;
         const nextP2 = Math.min(yr * freqForRange, maxPeriod);
         setPeriodFrom(nextP1);
@@ -1061,20 +1061,20 @@ const LoanCalculator = ({ toggleHelp, toggleSettings }) => {
                                                         >
                                                             {periodRangeMode === 'period' ? 'Dates' : 'P1/P2'}
                                                         </button>
-                                                        <div className="flex items-center bg-neutral-900 border border-neutral-700 rounded overflow-hidden">
+                                                        <div className="flex items-center gap-1">
                                                             <button
                                                                 type="button"
                                                                 onClick={() => selectRangeYear(activeRangeYear - 1)}
-                                                                disabled={activeRangeYear <= 1}
-                                                                className="px-1 py-0.5 text-neutral-400 hover:text-white hover:bg-neutral-800 disabled:opacity-35 disabled:cursor-not-allowed transition-colors"
-                                                                title="Previous year"
+                                                                disabled={totalRangeYears <= 1}
+                                                                className="p-1 rounded bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 text-neutral-300 hover:text-white disabled:opacity-35 disabled:cursor-not-allowed transition-colors shrink-0"
+                                                                title="Previous year (wraps to last year)"
                                                             >
-                                                                <ChevronLeft size={10} />
+                                                                <ChevronLeft size={12} />
                                                             </button>
                                                             <button
                                                                 type="button"
                                                                 onClick={() => selectRangeYear(activeRangeYear)}
-                                                                className="px-1.5 py-0.5 text-[9px] font-bold text-neutral-200 hover:text-white uppercase whitespace-nowrap"
+                                                                className="px-1.5 py-0.5 rounded bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 text-[9px] font-bold text-neutral-200 hover:text-white uppercase whitespace-nowrap transition-colors"
                                                                 title={`Select full Year ${activeRangeYear}`}
                                                             >
                                                                 Yr {activeRangeYear}
@@ -1082,11 +1082,11 @@ const LoanCalculator = ({ toggleHelp, toggleSettings }) => {
                                                             <button
                                                                 type="button"
                                                                 onClick={() => selectRangeYear(activeRangeYear + 1)}
-                                                                disabled={activeRangeYear >= totalRangeYears}
-                                                                className="px-1 py-0.5 text-neutral-400 hover:text-white hover:bg-neutral-800 disabled:opacity-35 disabled:cursor-not-allowed transition-colors"
-                                                                title="Next year"
+                                                                disabled={totalRangeYears <= 1}
+                                                                className="p-1 rounded bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 text-neutral-300 hover:text-white disabled:opacity-35 disabled:cursor-not-allowed transition-colors shrink-0"
+                                                                title="Next year (wraps to Year 1)"
                                                             >
-                                                                <ChevronRight size={10} />
+                                                                <ChevronRight size={12} />
                                                             </button>
                                                         </div>
                                                     </div>
