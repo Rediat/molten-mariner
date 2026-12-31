@@ -1,4 +1,4 @@
-import React, { useState, useRef, useCallback, useMemo } from 'react';
+import React, { useState, useRef, useCallback, useMemo, useEffect } from 'react';
 import { useInputFocus } from '../../hooks/useInputFocus';
 import { calculateLoan, calculateRegularPeriodicPayment, getAmortizationSchedule, calculateEAR } from '../../utils/financial-utils';
 import { useHistory } from '../../context/HistoryContext';
@@ -84,6 +84,7 @@ const LoanCalculator = ({ toggleHelp, toggleSettings }) => {
     const paymentsMadeRef = useRef(null);
     const extraPaymentRef = useRef(null);
     const inflationRateRef = useRef(null);
+    const yearPillRefs = useRef({});
 
     const inputRefs = {
         amount: amountRef,
@@ -313,6 +314,14 @@ const LoanCalculator = ({ toggleHelp, toggleSettings }) => {
         setPeriodFrom(nextP1);
         setPeriodTo(nextP2);
     };
+
+    useEffect(() => {
+        if (!showPeriodRange) return;
+        const el = yearPillRefs.current[activeRangeYear];
+        if (el) {
+            el.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+        }
+    }, [activeRangeYear, showPeriodRange]);
 
     const shiftPeriodRange = (direction) => {
         if (maxPeriod <= 0) return;
@@ -997,6 +1006,7 @@ const LoanCalculator = ({ toggleHelp, toggleSettings }) => {
                                                         {Array.from({ length: totalRangeYears }, (_, idx) => idx + 1).map(yr => (
                                                             <button
                                                                 key={yr}
+                                                                ref={(el) => { yearPillRefs.current[yr] = el; }}
                                                                 type="button"
                                                                 onClick={() => selectRangeYear(yr)}
                                                                 className={`px-2 py-1 rounded border text-[9px] font-bold uppercase whitespace-nowrap transition-colors shrink-0 ${
