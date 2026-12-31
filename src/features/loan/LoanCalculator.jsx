@@ -2,7 +2,7 @@ import React, { useState, useRef, useCallback, useMemo } from 'react';
 import { useInputFocus } from '../../hooks/useInputFocus';
 import { calculateLoan, calculateRegularPeriodicPayment, getAmortizationSchedule, calculateEAR } from '../../utils/financial-utils';
 import { useHistory } from '../../context/HistoryContext';
-import { List, X, FileText, FileSpreadsheet, Info, HelpCircle, Trash2, Settings, History, DollarSign, Download, Copy } from 'lucide-react';
+import { List, X, FileText, FileSpreadsheet, Info, HelpCircle, Trash2, Settings, History, DollarSign, Download, Copy, ChevronLeft, ChevronRight } from 'lucide-react';
 import FormattedNumberInput from '../../components/FormattedNumberInput';
 import { CalculateIcon } from '../../components/Icons';
 import HistoryOverlay from '../../components/HistoryOverlay';
@@ -72,6 +72,10 @@ const LoanCalculator = ({ toggleHelp, toggleSettings }) => {
     const [showHistory, setShowHistory] = useState(false);
     const [useInflation, setUseInflation] = useState(false);
     const [inflationRate, setInflationRate] = useState(15);
+    const [showPeriodRange, setShowPeriodRange] = useState(false);
+    const [periodRangeMode, setPeriodRangeMode] = useState('period'); // 'period' | 'date'
+    const [periodFrom, setPeriodFrom] = useState(1);
+    const [periodTo, setPeriodTo] = useState(12);
 
     // Refs for input focus
     const amountRef = useRef(null);
@@ -286,6 +290,45 @@ const LoanCalculator = ({ toggleHelp, toggleSettings }) => {
 
     const interestToPayForward = Math.max(0, (result?.totalInterest ?? 0) - interestPaidToDate);
     const principalToPayForward = Math.max(0, (values.amount ?? 0) - principalPaidToDate);
+
+    // Period Range (P1 -> P2) Balance, Principal, and Interest Paid
+    const maxPeriod = schedule.length;
+    const clampedP1 = maxPeriod > 0 ? Math.max(1, Math.min(Math.round(periodFrom || 1), maxPeriod)) : 1;
+    const clampedP2 = maxPeriod > 0 ? Math.max(clampedP1, Math.min(Math.round(periodTo || clampedP1), maxPeriod)) : 1;
+    const periodRangeRows = schedule.filter(row => row.month >= clampedP1 && row.month <= clampedP2);
+    const rangeInterestPaid = periodRangeRows.reduce((sum, row) => sum + (row.interest || 0), 0);
+    const rangePrincipalPaid = periodRangeRows.reduce((sum, row) => sum + (row.principal || 0), 0);
+    const rangeEndingBalance = periodRangeRows.length > 0 ? periodRangeRows[periodRangeRows.length - 1].balance : 0;
+    const p1DateLabel = schedule[clampedP1 - 1]?.date || '';
+    const p2DateLabel = schedule[clampedP2 - 1]?.date || '';
+    const freqForRange = Math.max(1, values.frequency || 12);
+    const totalRangeYears = maxPeriod > 0 ? Math.ceil(maxPeriod / freqForRange) : 1;
+    const activeRangeYear = Math.min(totalRangeYears, Math.max(1, Math.floor((clampedP1 - 1) / freqForRange) + 1));
+
+    const selectRangeYear = (yearNum) => {
+        if (maxPeriod <= 0) return;
+        const yr = Math.max(1, Math.min(totalRangeYears, yearNum));
+        const nextP1 = (yr - 1) * freqForRange + 1;
+        const nextP2 = Math.min(yr * freqForRange, maxPeriod);
+        setPeriodFrom(nextP1);
+        setPeriodTo(nextP2);
+    };
+
+    const shiftPeriodRange = (direction) => {
+        if (maxPeriod <= 0) return;
+        const span = Math.max(1, clampedP2 - clampedP1 + 1);
+        if (direction < 0) {
+            const nextP1 = Math.max(1, clampedP1 - span);
+            const nextP2 = Math.min(maxPeriod, nextP1 + span - 1);
+            setPeriodFrom(nextP1);
+            setPeriodTo(nextP2);
+        } else {
+            const nextP2 = Math.min(maxPeriod, clampedP2 + span);
+            const nextP1 = Math.max(1, nextP2 - span + 1);
+            setPeriodFrom(nextP1);
+            setPeriodTo(nextP2);
+        }
+    };
 
 
     // Detect if running on Windows desktop (to skip Web Share API which freezes in Edge)
@@ -909,6 +952,172 @@ const LoanCalculator = ({ toggleHelp, toggleSettings }) => {
                                             </div>
                                         </div>
                                     )
+                                )}
+
+                                {/* Period Range (P1 -> P2) Amortization Breakdown */}
+                                {maxPeriod > 0 && (
+                                    <div className="pt-2 border-t border-neutral-700/70 mt-1">
+                                        <button
+                                            type="button"
+                                            onClick={() => setShowPeriodRange(v => !v)}
+                                            className="w-full flex items-center justify-between text-left py-0.5 group gap-2"
+                                        >
+                                            <span className="text-[9px] font-bold uppercase tracking-wider text-primary-400 group-hover:text-primary-300 transition-colors truncate">
+                                                {periodRangeMode === 'date' && p1DateLabel && p2DateLabel
+                                                    ? `Date Range (${p1DateLabel} → ${p2DateLabel} · P${clampedP1}–P${clampedP2})`
+                                                    : `Period Range (P${clampedP1} → P${clampedP2}${p1DateLabel && p2DateLabel ? ` · ${p1DateLabel} → ${p2DateLabel}` : ''})`}
+                                            </span>
+                                            <span className="text-[9px] font-bold text-neutral-400 uppercase shrink-0">
+                                                {showPeriodRange ? 'Hide' : 'Inspect'}
+                                            </span>
+                                        </button>
+
+                                        {showPeriodRange && (
+                                            <div className="mt-2 space-y-2 bg-neutral-900/60 rounded-lg p-2 border border-neutral-700/50">
+                                                <div className="flex items-center justify-between gap-1.5 flex-wrap">
+                                                    <div className="flex items-center gap-1 min-w-0">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => shiftPeriodRange(-1)}
+                                                            disabled={clampedP1 <= 1}
+                                                            className="p-1 rounded bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 text-neutral-300 hover:text-white disabled:opacity-35 disabled:cursor-not-allowed transition-colors shrink-0"
+                                                            title="Previous period range"
+                                                        >
+                                                            <ChevronLeft size={12} />
+                                                        </button>
+                                                        {periodRangeMode === 'period' ? (
+                                                            <>
+                                                                <span className="text-[9px] font-bold text-neutral-500 uppercase">P1</span>
+                                                                <input
+                                                                    type="number"
+                                                                    min={1}
+                                                                    max={maxPeriod}
+                                                                    value={periodFrom}
+                                                                    onChange={(e) => setPeriodFrom(e.target.value === '' ? '' : parseInt(e.target.value, 10))}
+                                                                    className="w-12 bg-neutral-950 border border-neutral-700 rounded px-1 py-0.5 text-[11px] font-mono text-white text-center focus:outline-none focus:border-primary-500"
+                                                                />
+                                                                <span className="text-[10px] text-neutral-500">→</span>
+                                                                <span className="text-[9px] font-bold text-neutral-500 uppercase">P2</span>
+                                                                <input
+                                                                    type="number"
+                                                                    min={1}
+                                                                    max={maxPeriod}
+                                                                    value={periodTo}
+                                                                    onChange={(e) => setPeriodTo(e.target.value === '' ? '' : parseInt(e.target.value, 10))}
+                                                                    className="w-12 bg-neutral-950 border border-neutral-700 rounded px-1 py-0.5 text-[11px] font-mono text-white text-center focus:outline-none focus:border-primary-500"
+                                                                />
+                                                            </>
+                                                        ) : (
+                                                            <>
+                                                                <select
+                                                                    value={clampedP1}
+                                                                    onChange={(e) => {
+                                                                        const nextP1 = parseInt(e.target.value, 10);
+                                                                        setPeriodFrom(nextP1);
+                                                                        if (nextP1 > clampedP2) setPeriodTo(nextP1);
+                                                                    }}
+                                                                    className="bg-neutral-950 border border-neutral-700 rounded px-1 py-0.5 text-[10px] font-mono text-white focus:outline-none focus:border-primary-500 max-w-[92px]"
+                                                                >
+                                                                    {schedule.map(row => (
+                                                                        <option key={`p1-${row.month}`} value={row.month}>
+                                                                            {row.date || `P${row.month}`}
+                                                                        </option>
+                                                                    ))}
+                                                                </select>
+                                                                <span className="text-[10px] text-neutral-500">→</span>
+                                                                <select
+                                                                    value={clampedP2}
+                                                                    onChange={(e) => {
+                                                                        const nextP2 = parseInt(e.target.value, 10);
+                                                                        setPeriodTo(nextP2);
+                                                                        if (nextP2 < clampedP1) setPeriodFrom(nextP2);
+                                                                    }}
+                                                                    className="bg-neutral-950 border border-neutral-700 rounded px-1 py-0.5 text-[10px] font-mono text-white focus:outline-none focus:border-primary-500 max-w-[92px]"
+                                                                >
+                                                                    {schedule.map(row => (
+                                                                        <option key={`p2-${row.month}`} value={row.month}>
+                                                                            {row.date || `P${row.month}`}
+                                                                        </option>
+                                                                    ))}
+                                                                </select>
+                                                            </>
+                                                        )}
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => shiftPeriodRange(1)}
+                                                            disabled={clampedP2 >= maxPeriod}
+                                                            className="p-1 rounded bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 text-neutral-300 hover:text-white disabled:opacity-35 disabled:cursor-not-allowed transition-colors shrink-0"
+                                                            title="Next period range"
+                                                        >
+                                                            <ChevronRight size={12} />
+                                                        </button>
+                                                    </div>
+                                                    <div className="flex items-center gap-1">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setPeriodRangeMode(m => m === 'period' ? 'date' : 'period')}
+                                                            className="px-1.5 py-0.5 rounded bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 text-[9px] font-bold text-primary-400 hover:text-white uppercase transition-colors"
+                                                            title="Switch between Period numbers (P1/P2) and Dates"
+                                                        >
+                                                            {periodRangeMode === 'period' ? 'Dates' : 'P1/P2'}
+                                                        </button>
+                                                        <div className="flex items-center bg-neutral-900 border border-neutral-700 rounded overflow-hidden">
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => selectRangeYear(activeRangeYear - 1)}
+                                                                disabled={activeRangeYear <= 1}
+                                                                className="px-1 py-0.5 text-neutral-400 hover:text-white hover:bg-neutral-800 disabled:opacity-35 disabled:cursor-not-allowed transition-colors"
+                                                                title="Previous year"
+                                                            >
+                                                                <ChevronLeft size={10} />
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => selectRangeYear(activeRangeYear)}
+                                                                className="px-1.5 py-0.5 text-[9px] font-bold text-neutral-200 hover:text-white uppercase whitespace-nowrap"
+                                                                title={`Select full Year ${activeRangeYear}`}
+                                                            >
+                                                                Yr {activeRangeYear}
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => selectRangeYear(activeRangeYear + 1)}
+                                                                disabled={activeRangeYear >= totalRangeYears}
+                                                                className="px-1 py-0.5 text-neutral-400 hover:text-white hover:bg-neutral-800 disabled:opacity-35 disabled:cursor-not-allowed transition-colors"
+                                                                title="Next year"
+                                                            >
+                                                                <ChevronRight size={10} />
+                                                            </button>
+                                                        </div>
+                                                    </div>
+                                                </div>
+
+                                                <div className="grid grid-cols-3 gap-1.5 pt-1 border-t border-neutral-800 text-left">
+                                                    <div className="bg-neutral-950/60 rounded p-1.5">
+                                                        <div className="flex justify-between items-center">
+                                                            <p className="text-[8px] font-bold text-neutral-500 uppercase">Balance (P{clampedP2})</p>
+                                                            <button onClick={(e) => copyToClipboard(amountToWords(rangeEndingBalance), e.currentTarget)} className="opacity-40 hover:opacity-100 text-neutral-500 hover:text-white" title="Copy in Words"><Copy size={8} /></button>
+                                                        </div>
+                                                        <p className="text-[11px] font-bold text-rose-400 font-mono mt-0.5 truncate">{formatCurrency(rangeEndingBalance)}</p>
+                                                    </div>
+                                                    <div className="bg-neutral-950/60 rounded p-1.5">
+                                                        <div className="flex justify-between items-center">
+                                                            <p className="text-[8px] font-bold text-neutral-500 uppercase">Principal</p>
+                                                            <button onClick={(e) => copyToClipboard(amountToWords(rangePrincipalPaid), e.currentTarget)} className="opacity-40 hover:opacity-100 text-neutral-500 hover:text-white" title="Copy in Words"><Copy size={8} /></button>
+                                                        </div>
+                                                        <p className="text-[11px] font-bold text-emerald-400 font-mono mt-0.5 truncate">{formatCurrency(rangePrincipalPaid)}</p>
+                                                    </div>
+                                                    <div className="bg-neutral-950/60 rounded p-1.5">
+                                                        <div className="flex justify-between items-center">
+                                                            <p className="text-[8px] font-bold text-neutral-500 uppercase">Interest</p>
+                                                            <button onClick={(e) => copyToClipboard(amountToWords(rangeInterestPaid), e.currentTarget)} className="opacity-40 hover:opacity-100 text-neutral-500 hover:text-white" title="Copy in Words"><Copy size={8} /></button>
+                                                        </div>
+                                                        <p className="text-[11px] font-bold text-cyan-400 font-mono mt-0.5 truncate">{formatCurrency(rangeInterestPaid)}</p>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        )}
+                                    </div>
                                 )}
                             </div>
                             ) : (
